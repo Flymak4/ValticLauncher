@@ -210,40 +210,120 @@ fn skin_petal(id: &'static str, x: f32, y: f32, distance: f32) -> gpui::AnyEleme
 /// Local preview only. The viewer clock pauses while the window is inactive.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum SkinMotion {
-    Idle, Walk, Run, Wave, Still,
+    Idle, Walk, Run, Wave, Dance, Jump, Cheer, Stretch, Still,
+}
+
+impl SkinMotion {
+    fn period(self) -> f32 {
+        use SkinMotion::*;
+        match self {
+            Idle => 240.,
+            Walk => 22.,
+            Run => 14.,
+            Wave => 72.,
+            Dance => 64.,
+            Jump => 36.,
+            Cheer => 48.,
+            Stretch => 112.,
+            Still => 0.,
+        }
+    }
 }
 
 struct SkinLoop(SkinMotion, bool);
 
 impl horizon_cosmetics::viewer::BodyMotion for SkinLoop {
+    fn smooth_preview(&self) -> bool { true }
+
     // Loop inside the pose function so the renderer never inserts a neutral frame.
     fn length(&self) -> f32 { f32::INFINITY }
 
     fn pose(&self, ticks: f32, set: &mut dyn FnMut(&str, horizon_cosmetics::Pose)) {
         use SkinMotion::*;
-        let cycle = match self.0 {
-            Idle => 80., Walk => 22., Run => 14., Wave => 56., Still => return,
-        };
-        let p = (ticks % cycle) * std::f32::consts::TAU / cycle;
+        let cycle = self.0.period();
+        if cycle == 0. { return; }
+        // Every oscillator completes a whole number of turns per loop.
+        let p = ticks.rem_euclid(cycle) * std::f32::consts::TAU / cycle;
         let s = p.sin();
-        let stride = match self.0 { Walk => 0.60, Run => 1.02, _ => 0. };
-        let step = stride * s;
-        let bob = -stride * s * s * 1.25;
-        let breath = if self.0 == Idle { 0.13 * s } else { 0. };
-        let lift = if self.0 == Wave {
-            ((1. - p.cos()) * 1.8).clamp(0., 1.)
-        } else { 0. };
+        let c = p.cos();
+        let lift = 0.5 - 0.5 * c;
         let shoulder = if self.1 { 2.5 } else { 2. };
-        let swing = step * 0.86 + breath * 0.45;
-        let spread = 0.08 + 0.035 * p.cos();
-        let look = if self.0 == Idle { 0.22 * s } else { 0.06 * s };
-        let wave = lift * (2.37 + 0.26 * (p * 4.).sin());
-        set("head", [0., bob + breath, 0., 0.055 * p.cos(), look, -0.12 * lift, 1., 1., 1.]);
-        set("body", [0., bob, 0., 0., 0., 0., 1., 1., 1.]);
-        set("right_arm", [-5., shoulder + bob + breath, 0., -swing - 0.23 * lift, 0., spread + wave, 1., 1., 1.]);
-        set("left_arm", [5., shoulder + bob + breath, 0., swing, 0., -spread, 1., 1., 1.]);
-        set("right_leg", [-1.9, 12. + bob, 0., step, 0., 0., 1., 1., 1.]);
-        set("left_leg", [1.9, 12. + bob, 0., -step, 0., 0., 1., 1., 1.]);
+        let mut x = 0.;
+        let mut y = 0.;
+        let mut pitch = 0.04 * c;
+        let mut look = 0.06 * s;
+        let mut tilt = 0.;
+        let mut step = 0.;
+        let mut stance = 0.;
+        let mut swing = 0.;
+        let mut spread = 0.08 + 0.025 * c;
+        let mut wave = 0.;
+        match self.0 {
+            Idle => {
+                let breath = (3. * p).sin();
+                y = -0.10 * breath;
+                x = 0.25 * s;
+                look = 0.29 * s + 0.12 * (2. * p).sin();
+                pitch = 0.055 * (3. * p).cos() + 0.07 * (5. * p).sin();
+                tilt = 0.06 * (2. * p).sin();
+                spread += 0.035 * breath;
+                swing = 0.065 * (2. * p).cos();
+            }
+            Walk | Run => {
+                let stride = if self.0 == Run { 1.02 } else { 0.60 };
+                step = stride * s;
+                swing = 0.86 * step;
+                y = -stride * c * c * 1.25;
+                x = 0.24 * c;
+                pitch = 0.045 * (2. * p).sin();
+            }
+            Wave => {
+                // Ease into a long high hold, then ease back down.
+                let raised = 1. - (1. - lift).powi(5);
+                wave = raised * (2.37 + 0.30 * (5. * p).sin());
+                tilt = -0.12 * raised;
+                x = 0.38 * raised;
+            }
+            Dance => {
+                let beat = (2. * p).sin();
+                x = 1.15 * beat;
+                y = -0.65 * beat * beat;
+                tilt = -0.19 * beat;
+                look = 0.32 * s;
+                swing = 0.73 * (2. * p).cos();
+                spread = 0.75 + 0.48 * s;
+                step = 0.42 * beat;
+                stance = 0.15;
+            }
+            Jump => {
+                let air = lift.powi(3);
+                y = -3.2 * air;
+                spread += 1.35 * air;
+                step = 0.52 * air;
+                pitch = -0.16 * air;
+            }
+            Cheer => {
+                let pump = (3. * p).cos();
+                y = -0.55 * lift * (1. - pump);
+                spread += lift * (2.38 - 0.42 * pump);
+                stance = 0.22 * lift;
+                pitch = -0.21 * lift;
+            }
+            Stretch => {
+                spread += 2.72 * lift;
+                x = 0.7 * s * lift;
+                tilt = 0.22 * s * lift;
+                pitch = -0.24 * lift;
+                stance = 0.13 * lift;
+            }
+            Still => return,
+        }
+        set("head", [x, y, 0., pitch, look, tilt, 1., 1., 1.]);
+        set("body", [x, y, 0., 0., 0., 0., 1., 1., 1.]);
+        set("right_arm", [x - 5., shoulder + y, 0., -swing - 0.1 * wave, 0., spread + wave, 1., 1., 1.]);
+        set("left_arm", [x + 5., shoulder + y, 0., swing, 0., -spread, 1., 1., 1.]);
+        set("right_leg", [x - 1.9, 12. + y, 0., step, 0., stance, 1., 1., 1.]);
+        set("left_leg", [x + 1.9, 12. + y, 0., -step, 0., -stance, 1., 1., 1.]);
     }
 }
 
@@ -491,7 +571,8 @@ impl Launcher {
         let reduced = crate::sky::motion() == crate::sky::Motion::Still;
         let mut row = div().flex().flex_wrap().gap(px(6.));
         for (mode, label) in [(Idle, "Idle"), (Walk, "Walk"), (Run, "Run"),
-                              (Wave, "Wave"), (Still, "Still")] {
+                              (Wave, "Wave"), (Dance, "Dance"), (Jump, "Jump"),
+                              (Cheer, "Cheer"), (Stretch, "Stretch"), (Still, "Still")] {
             let active = if reduced { mode == Still } else { mode == self.skin_motion };
             let choice = button(SharedString::from(format!("skin-motion-{label}")), label,
                 if active { Kind::Primary } else { Kind::Secondary }, &t);
@@ -737,9 +818,24 @@ mod studio_tests {
     use horizon_cosmetics::viewer::BodyMotion;
 
     #[test]
+    fn smooth_preview_keeps_game_time_and_still_has_no_pose() {
+        use horizon_cosmetics::viewer::{Stage, MOVE_FRAME};
+        use std::{sync::Arc, time::Instant};
+
+        let mut stage = Stage::default();
+        let now = Instant::now();
+        stage.play(Arc::new(SkinLoop(Run, false)), now);
+        assert_eq!(stage.frame(now, 1., true).wake, Some(MOVE_FRAME));
+        let next = stage.frame(now + MOVE_FRAME, 1., true).shot.unwrap();
+        assert!((next.ticks - MOVE_FRAME.as_secs_f32() * 20.).abs() < 0.001);
+        SkinLoop(Still, false).pose(1., &mut |_, _| panic!("unexpected motion"));
+    }
+
+    #[test]
     fn poses_loop_and_keep_both_arm_models_aligned() {
         for slim in [false, true] {
-            for (mode, cycle) in [(Idle, 80.), (Walk, 22.), (Run, 14.), (Wave, 56.)] {
+            for mode in [Idle, Walk, Run, Wave, Dance, Jump, Cheer, Stretch] {
+                let cycle = mode.period();
                 let sample = |tick| {
                     let mut bones = std::collections::BTreeMap::new();
                     SkinLoop(mode, slim).pose(tick, &mut |name, pose| {
@@ -748,6 +844,15 @@ mod studio_tests {
                     bones
                 };
                 assert_eq!(sample(0.), sample(cycle));
+                // Compare incoming and outgoing motion, not just identical endpoints.
+                let before = sample(cycle - 0.01);
+                let after = sample(0.01);
+                for (bone, at) in sample(0.) {
+                    for i in 0..at.len() {
+                        let delta = before[&bone][i] + after[&bone][i] - 2. * at[i];
+                        assert!(delta.abs() < 0.001, "{mode:?} {bone} axis {i}");
+                    }
+                }
                 let pose = sample(cycle / 4.);
                 assert_eq!(pose.len(), 6);
                 assert!(pose.values().flatten().all(|n| n.is_finite()));
