@@ -12,8 +12,8 @@ impl Launcher {
         // ownership has not yet been checked. Without that case the
         // device-code flow starts invisibly and looks like a broken button.
         (self.owner_screen_open
-            || ((self.owner == Some(false) || sign_in_preview())
-                && (!self.settings.owner_notice_seen || sign_in_preview())))
+            || sign_in_preview()
+            || (self.owner == Some(false) && !self.offers_menu() && !self.settings.owner_notice_seen))
             && !self.asking_consent()
             && self.opening.is_none()
     }

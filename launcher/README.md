@@ -4,6 +4,12 @@
 
 This directory contains the desktop launcher and its independent Cargo workspace. The launcher uses Rust and GPUI; the underlying engine and shared libraries are in the root workspace.
 
+## Preview the title screen on Windows
+
+On Home, choose **Launch menu** while signed out. A first install shows **Install & open menu**. This opens the native Valtic client with a separate `menu-preview` folder under the game home. Change settings there or use **Options → Resource Packs → Open Pack Folder** to try your own packs. The preview keeps its settings between runs and leaves your playable instances alone.
+
+If the game files are missing, launch your copy of Minecraft Java Edition 26.3 once in the official launcher and try again. The first preparation can take a few minutes. Singleplayer, Multiplayer, Realms and friend joins stay locked. Quit the preview and sign in through Valtic to play. Java instances and Valtic SMP still require sign-in.
+
 ## Build the desktop application
 
 Install Rust and the Windows C++ build tools. From the repository root:
