@@ -47,6 +47,7 @@ mod launch_page;
 mod line_edit;
 mod location_page;
 mod markdown;
+mod menu_preview;
 mod mcp;
 mod microsoft;
 mod skin_changer;
@@ -252,6 +253,8 @@ struct Launcher {
     /// The Horizon version being installed because an instance was made or saved to play it: it
     /// becomes the launcher's version only when the launcher has none.
     instance_install: Option<String>,
+    /// A signed-out request waiting for this specific client download.
+    menu_install: Option<String>,
     /// One for an instance waiting for the install running now to end.
     install_next: Option<Release>,
     /// The install bar's previous and current fraction, so it moves rather than jumps.
@@ -646,6 +649,7 @@ impl Launcher {
             show_versions_archive: false,
             update_install: None,
             instance_install: None,
+            menu_install: None,
             install_next: None,
             bar: (0., 0.),
             releases: Load::Loading,
@@ -1296,6 +1300,7 @@ impl Launcher {
                 }
                 Msg::Playing(playing) => self.playing = playing,
                 Msg::OfficialPlayers(players) => self.official_players = players,
+                Msg::MenuReady(result) => self.menu_ready(result, cx),
                 Msg::JavaGame(id, home, cmd) => {
                     self.starting_client = None;
                     let spawned = cmd.and_then(|(cmd, vars)| {
@@ -1438,6 +1443,12 @@ impl Launcher {
                     self.installing = None;
                     self.bar = (0., 0.);
                     self.installed = backend::installed();
+                    if self.menu_install.take_if(|t| *t == tag).is_some() {
+                        match &result {
+                            Ok(()) => self.open_menu(),
+                            Err(e) => self.prepare_error = Some(e.clone()),
+                        }
+                    }
                     let as_update = self.update_install.take().filter(|(t, _)| *t == tag);
                     let for_instance = self.instance_install.take_if(|t| *t == tag).is_some();
                     if let (Ok(()), Some(started)) = (&result, self.install_started.take()) {
@@ -3538,6 +3549,33 @@ impl Launcher {
     }
 
     fn play_page(&mut self, cx: &mut Context<Self>) -> Div {
+        // The menu has its own profile. It also works before creating an instance.
+        if self.offers_menu() {
+            let t = self.theme;
+            let mut page = div().flex().flex_col().gap(px(16.));
+            if t.glass {
+                page = page.child(self.valtic_home_head("", false, cx));
+            } else {
+                page = page
+                    .child(page_header("Valtic", "Sign in to play worlds, multiplayer and Realms.", &t))
+                    .child(self.menu_controls(cx).max_w(px(330.)));
+            }
+            if self.starting_client.is_some() {
+                if let Some(line) = self.prepare_log.back() {
+                    page = page.child(quiet_note(line.clone(), &t));
+                }
+            }
+            if let Some(error) = self.prepare_error.clone().or_else(|| self.client_error.clone()) {
+                page = page.child(notice(error, &t));
+            }
+            if let Some(crash) = self.crash.clone() {
+                page = page.child(self.crash_notice(crash, cx));
+            }
+            if t.glass {
+                page = page.child(self.valtic_home_bottom(div(), cx));
+            }
+            return page;
+        }
         if self.selected_instance().is_some_and(horizon_launcher::valtic_smp::is_smp) {
             let t = self.theme;
             return div().flex().flex_col().gap(px(22.)).pt(px(30.))

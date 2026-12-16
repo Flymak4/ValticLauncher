@@ -10,6 +10,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
+pub mod menu;
+
 // Horizon remains the engine and mod source; do not confuse its revision
 // identifiers with first-party Valtic game releases.
 pub const REPO: &str = "horizon-rust/horizon";
@@ -2584,6 +2586,16 @@ pub fn preparer(
     from: MinecraftFrom,
     log: &dyn Fn(String),
 ) -> Result<(Preparer, PathBuf), String> {
+    prepare_version(tag, minecraft, from, false, log)
+}
+
+fn prepare_version(
+    tag: &str,
+    minecraft: &Path,
+    from: MinecraftFrom,
+    menu_only: bool,
+    log: &dyn Fn(String),
+) -> Result<(Preparer, PathBuf), String> {
     set_prepare_step(PrepareStep::Files);
     let version = game_version(tag);
     let dir = version_dir(tag);
@@ -2610,7 +2622,7 @@ pub fn preparer(
             Ok(body)
         };
         let linked = data_dir().join("linked-minecraft");
-        if from == MinecraftFrom::Mojang {
+        if !menu_only && from == MinecraftFrom::Mojang {
             // Straight from Mojang (what is already there and whole is kept), for an owner only.
             download_for_owner(&pins, &own, &fetch, log)
                 .map_err(|e| e.trim_start_matches("\n  • ").to_string())?;
@@ -2622,6 +2634,12 @@ pub fn preparer(
             } else {
                 match resolved? {
                     sources::Resolved::Folder(dir) => dir,
+                    sources::Resolved::NotFound(_) if menu_only => {
+                        return Err(crate::i18n::trf(
+                            "Open Minecraft Java Edition {version} once in the official launcher, then try Launch menu again. Valtic needs your local game files.",
+                            &[("version", &version)],
+                        ));
+                    }
                     sources::Resolved::NotFound(checked) => {
                         let not_found = sources::not_found(&version, &checked, minecraft);
                         download_for_owner(&pins, &own, &fetch, log).map_err(|e| not_found + &e)?;
@@ -2636,11 +2654,16 @@ pub fn preparer(
         .join(&version)
         .join(format!("{version}.json"));
     let binary = preparer_binary(&dir);
-    let python = match binary {
-        Some(_) => None,
-        None => Some(python().ok_or(
+    let bundled = binary.is_none() && menu::install_exporters(&dir)?;
+    if menu_only && !bundled {
+        return Err(crate::i18n::tr("Install the current Valtic version to preview its menu.").into());
+    }
+    let python = if binary.is_some() || bundled {
+        None
+    } else {
+        Some(python().ok_or(
             "This version prepares with Python: Python 3.10 or newer is needed. Install it, or pick a newer version.",
-        )?),
+        )?)
     };
     // The Java the version pins, found as horizon-prepare finds it, so a missing one is
     // reported (or downloaded) before the server jar is downloaded. Versions from before
@@ -2686,21 +2709,23 @@ pub fn preparer(
             .and_then(|_| fs::rename(&partial, &jar))
             .map_err(|e| e.to_string())?;
     }
+    if bundled
+        || (binary.is_some()
+            && prepare::sources_sha256(&dir.join(PREPARER_CRATE)).as_deref()
+                == Some(prepare::SOURCES_SHA256))
+    {
+        let options = prepare::Options {
+            root: dir,
+            import: !reused,
+            minecraft_dir: Some(minecraft.clone()),
+            server_jar: (!reused).then_some(jar),
+            java_home: Some(java_home),
+            inputs: Default::default(),
+            output: None,
+        };
+        return Ok((Preparer::InProcess(options), minecraft));
+    }
     if let Some(binary) = binary {
-        if prepare::sources_sha256(&dir.join(PREPARER_CRATE)).as_deref()
-            == Some(prepare::SOURCES_SHA256)
-        {
-            let options = prepare::Options {
-                root: dir,
-                import: !reused,
-                minecraft_dir: Some(minecraft.clone()),
-                server_jar: (!reused).then_some(jar),
-                java_home: Some(java_home.clone()),
-                inputs: Default::default(),
-                output: None,
-            };
-            return Ok((Preparer::InProcess(options), minecraft));
-        }
         let mut cmd = Command::new(binary);
         with_java(&mut cmd, &java_home);
         cmd.current_dir(&dir).arg("--root").arg(&dir);
@@ -4418,6 +4443,8 @@ pub enum Job {
 }
 
 pub enum Msg {
+    /// Dedicated menu launch. Never carries an account or instance configuration.
+    MenuReady(Result<Command, String>),
     Releases(Result<Vec<Release>, String>),
     Links(Links),
     Progress(String, f32),

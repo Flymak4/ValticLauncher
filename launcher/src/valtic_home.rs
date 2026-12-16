@@ -294,9 +294,13 @@ impl Launcher {
 
         // The reference design uses a two-column dashboard, not a full-height
         // Welcome hero. Keep the real native Play/picker controls on the right.
-        let play = div().flex().flex_col().gap(px(12.))
-            .child(self.play_group(tag, ready, cx))
-            .child(self.valtic_instance_picker(cx));
+        let play = if self.offers_menu() {
+            self.menu_controls(cx)
+        } else {
+            div().flex().flex_col().gap(px(12.))
+                .child(self.play_group(tag, ready, cx))
+                .child(self.valtic_instance_picker(cx))
+        };
         let banner = div().relative().flex_1().min_w_0()
             .h(px(if compact { 215. } else { 245. }))
             .rounded(px(20.)).overflow_hidden()
