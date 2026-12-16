@@ -173,11 +173,11 @@ fn skin_surface() -> Div {
     div()
         .rounded(px(22.))
         .border_1()
-        .border_color(gpui::rgb(0x64415f))
+        .border_color(gpui::rgb(0x49384f))
         .bg(gpui::linear_gradient(
             145.,
-            gpui::linear_color_stop(gpui::rgb(0x302334), 0.),
-            gpui::linear_color_stop(gpui::rgb(0x241b2c), 1.),
+            gpui::linear_color_stop(gpui::rgb(0x282133), 0.),
+            gpui::linear_color_stop(gpui::rgb(0x191925), 1.),
         ))
 }
 
@@ -207,14 +207,43 @@ fn skin_petal(id: &'static str, x: f32, y: f32, distance: f32) -> gpui::AnyEleme
     }
 }
 
-/// Subtle breathing/arm motion for the skin preview; no paid emotes or account required.
-struct SkinIdle;
-impl horizon_cosmetics::viewer::BodyMotion for SkinIdle {
-    fn length(&self) -> f32 { 72.0 }
+/// Local preview only. The viewer clock pauses while the window is inactive.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum SkinMotion {
+    Idle, Walk, Run, Wave, Still,
+}
+
+struct SkinLoop(SkinMotion, bool);
+
+impl horizon_cosmetics::viewer::BodyMotion for SkinLoop {
+    // Loop inside the pose function so the renderer never inserts a neutral frame.
+    fn length(&self) -> f32 { f32::INFINITY }
+
     fn pose(&self, ticks: f32, set: &mut dyn FnMut(&str, horizon_cosmetics::Pose)) {
-        let phase = ticks * std::f32::consts::TAU / 72.0;
-        set("right_arm", [-5., 2., 0., 0.06 + 0.09 * phase.sin(), 0., 0., 1., 1., 1.]);
-        set("left_arm", [5., 2., 0., -0.06 - 0.09 * phase.sin(), 0., 0., 1., 1., 1.]);
+        use SkinMotion::*;
+        let cycle = match self.0 {
+            Idle => 80., Walk => 22., Run => 14., Wave => 56., Still => return,
+        };
+        let p = (ticks % cycle) * std::f32::consts::TAU / cycle;
+        let s = p.sin();
+        let stride = match self.0 { Walk => 0.60, Run => 1.02, _ => 0. };
+        let step = stride * s;
+        let bob = -stride * s * s * 1.25;
+        let breath = if self.0 == Idle { 0.13 * s } else { 0. };
+        let lift = if self.0 == Wave {
+            ((1. - p.cos()) * 1.8).clamp(0., 1.)
+        } else { 0. };
+        let shoulder = if self.1 { 2.5 } else { 2. };
+        let swing = step * 0.86 + breath * 0.45;
+        let spread = 0.08 + 0.035 * p.cos();
+        let look = if self.0 == Idle { 0.22 * s } else { 0.06 * s };
+        let wave = lift * (2.37 + 0.26 * (p * 4.).sin());
+        set("head", [0., bob + breath, 0., 0.055 * p.cos(), look, -0.12 * lift, 1., 1., 1.]);
+        set("body", [0., bob, 0., 0., 0., 0., 1., 1., 1.]);
+        set("right_arm", [-5., shoulder + bob + breath, 0., -swing - 0.23 * lift, 0., spread + wave, 1., 1., 1.]);
+        set("left_arm", [5., shoulder + bob + breath, 0., swing, 0., -spread, 1., 1., 1.]);
+        set("right_leg", [-1.9, 12. + bob, 0., step, 0., 0., 1., 1., 1.]);
+        set("left_leg", [1.9, 12. + bob, 0., -step, 0., 0., 1., 1., 1.]);
     }
 }
 
@@ -241,11 +270,14 @@ impl Launcher {
         } else {
             slim_for(Path::new(&id))
         };
+        let mode = if crate::sky::motion() == crate::sky::Motion::Still {
+            SkinMotion::Still
+        } else { self.skin_motion };
         let key = (if id == "current" {
             account.as_ref()
                 .map(|a| format!("current:{}:{:?}", a.uuid, a.skin))
                 .unwrap_or_else(|| "default".to_owned())
-        } else { id.clone() }, slim);
+        } else { id.clone() }, slim, mode);
         let preview = self.skin_preview
             .get_or_insert_with(|| cx.new(|_| wardrobe_page::viewer::Viewer::sized(260., 360.)))
             .clone();
@@ -264,14 +296,16 @@ impl Launcher {
                 items: Vec::new(),
             };
             self.skin_preview_for = Some(key);
-            let motion = crate::sky::motion() != crate::sky::Motion::Still;
+            let motion = mode != SkinMotion::Still;
             let to = preview.clone();
             cx.defer(move |cx| {
                 to.update(cx, |viewer, cx| {
                     viewer.dress(outfit, motion, cx);
-                    viewer.play_again(
-                        if motion { Some(Arc::new(SkinIdle)) } else { None }, cx
-                    );
+                    if motion {
+                        viewer.play_again(Some(Arc::new(SkinLoop(mode, slim))), cx);
+                    } else {
+                        viewer.stop_preview(cx);
+                    }
                 });
             });
         }
@@ -419,54 +453,69 @@ impl Launcher {
 
     fn skin_card(&self, id: String, name: String, image: Option<Arc<RenderImage>>, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
-        let hovered = self.skin_hovered.as_deref() == Some(id.as_str());
         let editing = self.skin_editing.as_deref() == Some(id.as_str());
-        let key = id.clone();
-        let click_key = id.clone();
-        let preview = div()
-            .w_full().h(px(116.))
-            .flex().justify_center().items_center()
-            .rounded(px(12.))
-            .bg(gpui::rgb(0x382b3b))
-            .child(match image {
-                Some(face) => img(face).size(px(96.)).into_any_element(),
-                None => self.profile_heads.draw(
-                    self.accounts.selected().map(|a| a.uuid.as_str()),
-                    96., self.scale, &t
-                ).into_any_element(),
-            });
+        let current = id == "current";
+        let face = match image {
+            Some(face) => img(face).size(px(72.)).into_any_element(),
+            None => self.profile_heads.draw(
+                self.accounts.selected().map(|a| a.uuid.as_str()), 72., self.scale, &t
+            ).into_any_element(),
+        };
+        let caption = if editing { "Selected" } else if current { "Profile" } else { "Local PNG" };
         div()
             .id(SharedString::from(format!("skin-card-{id}")))
             .flex().flex_col().items_center().justify_between()
-            .gap(px(8.)).w(px(170.)).h(px(211.)).p(px(11.))
-            .rounded(px(18.))
-            .bg(gpui::rgb(if editing { 0x432b43 } else { 0x302637 }))
-            .border_1()
-            .border_color(if editing { t.accent } else { gpui::rgb(0x59435a).into() })
-            .hover(|s| s.bg(gpui::rgb(0x493149)).border_color(t.accent))
+            .gap(px(5.)).w(px(144.)).h(px(166.)).p(px(9.))
+            .rounded(px(15.)).border_1()
+            .bg(gpui::rgb(if editing { 0x403046 } else { 0x251f30 }))
+            .border_color(gpui::rgb(if editing { 0xffa4c9 } else { 0x49394f }))
+            .hover(|s| s.bg(gpui::rgb(0x443049)).border_color(t.accent))
             .cursor_pointer()
-            .child(preview)
-            .child(shell::text(theme::night::UI, t.ink)
-                .max_w(px(149.)).truncate().child(name))
-            .child(if hovered || editing {
-                button(SharedString::from(format!("edit-skin-{id}")),
-                    "Edit skin", Kind::Primary, &t)
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.skin_open_editor(click_key.clone(), cx);
-                    })).into_any_element()
-            } else {
-                shell::text(theme::MICRO, t.ink_soft)
-                    .child(if id == "current" { "MINECRAFT" } else { "HOVER TO EDIT" })
-                    .into_any_element()
-            })
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                if *hovered {
-                    this.skin_hovered = Some(key.clone());
-                } else if this.skin_hovered.as_deref() == Some(key.as_str()) {
-                    this.skin_hovered = None;
-                }
-                cx.notify();
+            .child(div().w_full().h(px(98.)).rounded(px(10.))
+                .flex().items_center().justify_center()
+                .bg(gpui::linear_gradient(155.,
+                    gpui::linear_color_stop(gpui::rgb(if editing { 0x89567a } else { 0x51405e }), 0.),
+                    gpui::linear_color_stop(gpui::rgb(0x29273e), 1.)))
+                .child(face))
+            .child(shell::text(theme::night::UI, t.ink).max_w(px(122.)).truncate().child(name))
+            .child(shell::text(theme::MICRO, if editing { t.accent } else { t.ink_soft })
+                .child(tr(caption).to_string()))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.skin_open_editor(id.clone(), cx);
             }))
+    }
+
+    fn skin_controls(&self, cx: &mut Context<Self>) -> Div {
+        use SkinMotion::*;
+        let t = self.theme;
+        let reduced = crate::sky::motion() == crate::sky::Motion::Still;
+        let mut row = div().flex().flex_wrap().gap(px(6.));
+        for (mode, label) in [(Idle, "Idle"), (Walk, "Walk"), (Run, "Run"),
+                              (Wave, "Wave"), (Still, "Still")] {
+            let active = if reduced { mode == Still } else { mode == self.skin_motion };
+            let choice = button(SharedString::from(format!("skin-motion-{label}")), label,
+                if active { Kind::Primary } else { Kind::Secondary }, &t);
+            row = row.child(if reduced {
+                disabled(choice)
+            } else {
+                choice.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.skin_motion = mode;
+                    cx.notify();
+                }))
+            });
+        }
+        let reset = button("skin-camera-home", "Reset view", Kind::Ghost, &t)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                if let Some(view) = &this.skin_preview {
+                    view.update(cx, |v, cx| v.reset(cx));
+                }
+            }));
+        div().flex().flex_col().gap(px(8.))
+            .child(div().flex().items_center().justify_between()
+                .child(shell::text(theme::night::UI, t.ink)
+                    .child(tr(if reduced { "Reduced motion" } else { "Animation" }).to_string()))
+                .child(reset))
+            .child(row)
     }
 
     pub(super) fn skins_page(&mut self, cx: &mut Context<Self>) -> Div {
@@ -489,61 +538,47 @@ impl Launcher {
         let viewer = self.skin_preview_dress(cx);
         let dragging = self.skin_preview_dragging;
 
-        let header = div()
-            .relative().overflow_hidden()
-            .h(px(116.)).w_full()
-            .rounded(px(22.))
-            .bg(gpui::linear_gradient(
-                105.,
-                gpui::linear_color_stop(gpui::rgb(0x322135), 0.),
-                gpui::linear_color_stop(gpui::rgb(0x4d294b), 1.),
-            ))
-            .child(gpui::svg().path("valtic/cherry-scene.svg")
-                .absolute().right_0().top(px(-82.))
-                .w(px(600.)).h(px(280.)).opacity(0.20))
-            .child(div().absolute().left_0().top_0().size_full()
-                .bg(gpui::linear_gradient(
-                    90.,
-                    gpui::linear_color_stop(gpui::rgb(0x302136).opacity(0.98), 0.),
-                    gpui::linear_color_stop(gpui::rgb(0x302136).opacity(0.15), 1.),
-                )))
-            .child(skin_petal("skin-header-petal-a", 560., 8., 65.))
-            .child(skin_petal("skin-header-petal-b", 870., -12., 100.))
-            .child(div().relative().flex().flex_col().gap(px(8.)).p(px(25.))
-                .child(div().flex().items_center().gap(px(12.))
-                    .child(div().w(px(5.)).h(px(36.))
-                        .rounded_full().bg(gpui::rgb(0xff92c6)))
-                    .child(shell::text(theme::night::TITLE, t.ink)
-                        .text_size(px(29.)).child("Minecraft Skins")))
-                .child(shell::text(theme::night::UI, t.ink_soft)
-                    .child("Your saved skins, personal preview and official capes.")));
+        let header = div().flex().flex_wrap().items_center().justify_between().gap(px(12.))
+            .child(div().flex().items_center().gap(px(13.))
+                .child(gpui::svg().path("valtic/cherry-emblem.svg").size(px(44.)))
+                .child(shell::text(theme::night::TITLE, t.ink)
+                    .text_size(px(27.)).child(tr("Skin studio").to_string())))
+            .child(button("skin-pick-upload", "Import PNG", Kind::Primary, &t)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.choose_minecraft_skin(cx);
+                })));
 
         let left = skin_surface()
             .w(px(330.)).flex_none()
-            .flex().flex_col().gap(px(15.)).p(px(20.))
-            .child(div().flex().items_center().gap(px(11.))
-                .child(gpui::svg().path("valtic/cherry-emblem.svg")
-                    .size(px(29.)))
-                .child(div().flex().flex_col().gap(px(3.))
-                    .child(shell::text(theme::night::TITLE, t.ink)
-                        .child("Skin Preview"))
-                    .child(shell::text(theme::MICRO, t.ink_soft).child(player))))
+            .flex().flex_col().gap(px(10.)).p(px(20.))
+            .child(div().flex().items_center().justify_between()
+                .child(shell::text(theme::night::TITLE, t.ink).truncate().max_w(px(206.)).child(player))
+                .child(shell::text(theme::MICRO, gpui::rgb(0xffbad7).into())
+                    .child(tr("Preview").to_string())))
             .child(div().relative().overflow_hidden()
                 .w_full().h(px(393.)).rounded(px(19.))
                 .border_1().border_color(gpui::rgb(0x694260))
                 .bg(gpui::linear_gradient(
                     180.,
-                    gpui::linear_color_stop(gpui::rgb(0x382637), 0.),
-                    gpui::linear_color_stop(gpui::rgb(0x221a2b), 1.),
+                    gpui::linear_color_stop(gpui::rgb(0x584365), 0.),
+                    gpui::linear_color_stop(gpui::rgb(0x171929), 1.),
                 ))
-                .child(div().absolute().bottom(px(33.)).left(px(36.))
-                    .w(px(220.)).h(px(6.)).rounded_full()
-                    .bg(gpui::rgb(0xe26ea8)).opacity(0.65))
+                .child(gpui::svg().path("valtic/cherry-scene.svg")
+                    .absolute().left(px(-205.)).bottom_0()
+                    .w(px(700.)).h(px(325.)).opacity(0.26))
+                .child(div().absolute().left(px(49.)).top(px(62.))
+                    .size(px(190.)).rounded_full().bg(gpui::rgb(0xffc7d9)).opacity(0.10))
+                .child(div().absolute().left(px(63.)).top(px(76.))
+                    .size(px(162.)).rounded_full().border_1()
+                    .border_color(gpui::rgb(0xffd0e7)).opacity(0.26))
+                .child(div().absolute().bottom(px(26.)).left(px(45.))
+                    .w(px(198.)).h(px(28.)).rounded_full()
+                    .bg(gpui::rgb(0x161224)).border_1().border_color(gpui::rgb(0xb678a3)))
+                .child(div().absolute().bottom(px(37.)).left(px(57.))
+                    .w(px(174.)).h(px(18.)).rounded_full().bg(gpui::rgb(0x815773)))
                 .child(skin_petal("skin-preview-petal-a", 34., 40., 310.))
                 .child(skin_petal("skin-preview-petal-b", 242., 3., 345.))
-                .child(div().absolute().top(px(12.)).left(px(14.))
-                    .child(shell::text(theme::MICRO, gpui::rgb(0xffb3d5).into())
-                        .child("3D PREVIEW")))
+
                 .child(div().absolute().top(px(17.)).left(px(14.))
                     .children(viewer.map(|preview| {
                         wardrobe_page::viewer::frame(
@@ -552,30 +587,16 @@ impl Launcher {
                     }))))
             .child(shell::text(theme::MICRO, t.ink_soft)
                 .child("Drag to rotate  ·  Scroll to zoom"))
-            .child(button("skin-pick-upload", "✦ Upload Skin PNG", Kind::Primary, &t)
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.choose_minecraft_skin(cx);
-                })));
+            .child(self.skin_controls(cx));
 
         let mut cards = div().flex().flex_wrap().gap(px(13.));
-        cards = cards.child(div().id("skin-add-card")
-            .flex().flex_col().items_center().justify_center()
-            .gap(px(11.)).w(px(170.)).h(px(211.))
-            .rounded(px(18.)).border_1()
-            .border_color(gpui::rgb(0x855078))
-            .bg(gpui::rgb(0x302439))
-            .cursor_pointer()
-            .hover(|s| s.bg(gpui::rgb(0x492b48))
-                .border_color(gpui::rgb(0xf898cc)))
-            .child(shell::text(theme::night::TITLE, t.accent)
-                .text_size(px(35.)).child("+"))
-            .child(shell::text(theme::night::UI, t.ink).child("Add Skin"))
-            .child(shell::text(theme::MICRO, t.ink_soft)
-                .child("Choose a PNG"))
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.choose_minecraft_skin(cx);
-            })));
-        cards = cards.child(self.skin_card("current".into(), "Current skin".into(), None, cx));
+        if selected.is_some() {
+            cards = cards.child(self.skin_card("current".into(), tr("Current skin").to_string(), None, cx));
+        }
+        if selected.is_none() && saved.is_empty() {
+            cards = cards.child(shell::text(theme::night::UI, t.ink_soft)
+                .child(tr("Import a skin PNG to preview it offline.").to_string()));
+        }
         for path in &saved {
             let name = path.file_stem().and_then(|s| s.to_str())
                 .unwrap_or("Custom skin").to_owned();
@@ -583,19 +604,19 @@ impl Launcher {
             cards = cards.child(self.skin_card(id, name, skin_face(path), cx));
         }
 
-        let mut right = div().flex().flex_col().gap(px(16.)).flex_1().min_w(px(370.))
-            .child(skin_surface().flex().flex_col().gap(px(18.)).p(px(21.))
+        let mut right = div().flex().flex_col().gap(px(14.)).flex_1().min_w(px(350.));
+        let library = skin_surface().flex().flex_col().gap(px(18.)).p(px(21.))
                 .child(div().flex().items_center().justify_between()
                     .child(div().flex().flex_col().gap(px(5.))
                         .child(shell::text(theme::night::TITLE, t.ink)
-                            .child("Saved Skins"))
+                            .child(tr("Skin library").to_string()))
                         .child(shell::text(theme::MICRO, t.ink_soft)
-                            .child("Select or hover over a skin to edit it.")))
+                            .child(tr("Click a skin to preview it.").to_string())))
                     .child(div().px(px(11.)).py(px(6.)).rounded_full()
                         .bg(gpui::rgb(0x50334c))
                         .child(shell::text(theme::MICRO, t.ink)
                             .child(format!("{} saved", saved.len())))))
-                .child(cards));
+                .child(cards);
 
         if let Some(ref editing) = self.skin_editing {
             let name = if editing == "current" {
@@ -630,7 +651,7 @@ impl Launcher {
                 .flex().flex_col().gap(px(13.)).p(px(21.))
                 .child(div().flex().items_center().gap(px(10.))
                     .child(shell::text(theme::night::TITLE, t.ink)
-                        .child(format!("Edit Skin · {name}"))))
+                        .max_w(px(275.)).truncate().child(name)))
                 .child(shell::text(theme::MICRO, t.ink_soft)
                     .child("Preview both arm styles, then apply to your Java profile."))
                 .child(div().flex().flex_wrap().items_center().gap(px(10.))
@@ -638,6 +659,7 @@ impl Launcher {
                     .child(wide).child(slim).child(apply)));
         }
 
+        right = right.child(library);
         let mut capes = div().flex().flex_wrap().gap(px(12.));
         let none_equipped = !self.skin_capes.iter().any(|c| c.active);
         let no_cape = button("cape-none",
@@ -678,12 +700,10 @@ impl Launcher {
         right = right.child(skin_surface().flex().flex_col().gap(px(13.)).p(px(21.))
             .child(div().flex().items_center().justify_between()
                 .child(shell::text(theme::night::TITLE, t.ink)
-                    .child("Your Minecraft Capes"))
+                    .child("Minecraft capes"))
                 .child(shell::text(theme::MICRO, t.ink_soft)
                     .child(format!("{} owned", self.skin_capes.len()))))
-            .child(shell::text(theme::MICRO, t.ink_soft).child(
-                "Official capes owned by your Microsoft account; no unofficial capes."
-            ))
+
             .child(if selected.is_none() {
                 shell::text(theme::night::UI, t.ink_soft)
                     .child("Sign in to sync and equip your capes.")
@@ -708,5 +728,35 @@ impl Launcher {
             .child(header)
             .child(div().flex().flex_wrap().items_start()
                 .gap(px(20.)).child(left).child(right))
+    }
+}
+
+#[cfg(test)]
+mod studio_tests {
+    use super::{SkinLoop, SkinMotion::*};
+    use horizon_cosmetics::viewer::BodyMotion;
+
+    #[test]
+    fn poses_loop_and_keep_both_arm_models_aligned() {
+        for slim in [false, true] {
+            for (mode, cycle) in [(Idle, 80.), (Walk, 22.), (Run, 14.), (Wave, 56.)] {
+                let sample = |tick| {
+                    let mut bones = std::collections::BTreeMap::new();
+                    SkinLoop(mode, slim).pose(tick, &mut |name, pose| {
+                        bones.insert(name.to_owned(), pose);
+                    });
+                    bones
+                };
+                assert_eq!(sample(0.), sample(cycle));
+                let pose = sample(cycle / 4.);
+                assert_eq!(pose.len(), 6);
+                assert!(pose.values().flatten().all(|n| n.is_finite()));
+                assert_eq!(pose["right_arm"][1], pose["left_arm"][1]);
+                if matches!(mode, Walk | Run) {
+                    assert!(pose["right_arm"][3] * pose["right_leg"][3] < 0.);
+                    assert_eq!(pose["left_leg"][3], -pose["right_leg"][3]);
+                }
+            }
+        }
     }
 }

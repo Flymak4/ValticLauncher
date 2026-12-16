@@ -330,7 +330,7 @@ struct Launcher {
     skin_uploading: bool,
     skin_status: Option<String>,
     /// The skin currently hovered or opened in the inline editor.
-    skin_hovered: Option<String>,
+    skin_motion: skin_changer::SkinMotion,
     skin_editing: Option<String>,
     /// Official Minecraft capes for the selected signed-in account.
     skin_capes: Vec<skin_changer::Cape>,
@@ -339,7 +339,7 @@ struct Launcher {
     skin_cape_busy: bool,
     /// The shared, draggable full-body Minecraft preview.
     skin_preview: Option<gpui::Entity<wardrobe_page::viewer::Viewer>>,
-    skin_preview_for: Option<(String, bool)>,
+    skin_preview_for: Option<(String, bool, skin_changer::SkinMotion)>,
     skin_preview_dragging: bool,
     /// Name tag styles' marks; they outlive the account's `wardrobe`.
     wardrobe_marks: wardrobe_page::Marks,
@@ -684,7 +684,7 @@ impl Launcher {
             skin_slim: false,
             skin_uploading: false,
             skin_status: None,
-            skin_hovered: None,
+            skin_motion: skin_changer::SkinMotion::Idle,
             skin_editing: None,
             skin_capes: Vec::new(),
             skin_capes_owner: None,

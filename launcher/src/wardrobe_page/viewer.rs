@@ -100,7 +100,7 @@ impl Viewer {
     }
 
     /// Back to where the view started.
-    pub(super) fn reset(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reset(&mut self, cx: &mut Context<Self>) {
         if self.stage.moved() {
             self.stage.set_camera(Camera::HOME);
             cx.notify();
@@ -118,6 +118,12 @@ impl Viewer {
             self.stage.play(m.clone(), Instant::now());
         }
         self.again = motion;
+        cx.notify();
+    }
+
+    pub(crate) fn stop_preview(&mut self, cx: &mut Context<Self>) {
+        self.again = None;
+        self.stage.stop_motion();
         cx.notify();
     }
 

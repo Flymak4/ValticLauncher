@@ -129,6 +129,11 @@ impl Stage {
         self.emote = Some((motion, self.clock.ticks(now)));
     }
 
+    /// Clear a preview pose immediately, including when a window is inactive.
+    pub fn stop_motion(&mut self) {
+        self.emote = None;
+    }
+
     /// Whether an emote is playing.
     pub fn playing(&self) -> bool {
         self.emote.is_some()

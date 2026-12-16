@@ -285,7 +285,10 @@ pub(super) fn plain_skin() -> Arc<Texture> {
 
 /// A 64×64 skin's PNG as the preview takes it.
 pub(super) fn skin_texture(png: &[u8]) -> Option<Arc<Texture>> {
-    let image = image::load_from_memory(png).ok()?.to_rgba8();
+    let mut image = image::load_from_memory(png).ok()?.to_rgba8();
+    if image.dimensions() == (64, 32) {
+        image = expand_legacy_skin(&image);
+    }
     (image.dimensions() == (64, 64)).then(|| {
         Arc::new(Texture {
             width: 64,
@@ -293,6 +296,38 @@ pub(super) fn skin_texture(png: &[u8]) -> Option<Arc<Texture>> {
             rgba: image.into_raw(),
         })
     })
+}
+
+/// Legacy PNGs share a mirrored limb texture. Keep the saved PNG untouched.
+fn expand_legacy_skin(source: &image::RgbaImage) -> image::RgbaImage {
+    let mut out = image::RgbaImage::new(64, 64);
+    image::imageops::replace(&mut out, source, 0, 0);
+    for (src, dst) in [(0u32, 16u32), (40, 32)] {
+        // Top, bottom, then the four sides with inner and outer faces exchanged.
+        for (from, to, dy, height) in [(4,4,0,4), (8,8,0,4), (0,8,4,12),
+                                       (4,4,4,12), (8,0,4,12), (12,12,4,12)] {
+            for y in 0..height {
+                for x in 0..4 {
+                    let pixel = *source.get_pixel(src + from + 3 - x, 16 + dy + y);
+                    out.put_pixel(dst + to + x, 48 + dy + y, pixel);
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn legacy_preview_mirrors_limbs_without_filling_outer_layers() {
+    let mut input = image::RgbaImage::new(64, 32);
+    let dot = image::Rgba([11, 22, 33, 255]);
+    input.put_pixel(4, 20, dot);
+    input.put_pixel(40, 31, dot);
+    let out = expand_legacy_skin(&input);
+    assert_eq!(out.dimensions(), (64, 64));
+    assert_eq!(*out.get_pixel(23, 52), dot);
+    assert_eq!(*out.get_pixel(43, 63), dot);
+    assert_eq!(out.get_pixel(48, 52)[3], 0);
 }
 
 /// What the view shows: each slot's item, the hovered card's choice in its own slot.
