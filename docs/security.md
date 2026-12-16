@@ -1,13 +1,13 @@
-# Security
+# Upstream security reference
 
-How Horizon keeps its code and its downloads safe while most of the work is done by AI agents and releases go out
-by themselves, including when Ludovic isn't at his computer. In plain words: what someone could have done before,
-what stops them now, and what still needs Ludovic.
+This historical upstream reference describes how Horizon protects its code, contributor workflows and automatic releases.
+These policies describe the upstream project, rather than a guarantee about Valtic's current repository settings.
+For Valtic releases, refer to the Windows build workflow and launcher update documentation.
 
 ## Who does what
 
-- **Agents** (Claude sessions run by Ludovic) write most pull requests, review them, merge them and answer
-  reports. Everything an agent posts on GitHub says so ("Opened by Ludovic's AI agent").
+- **Automated contributor workflows** create and review changes and handle reports on GitHub.
+  The upstream project records the provenance of these contributions.
 - **Contributors** send pull requests from their forks like on any open-source project.
 - **Players** report bugs on Discord and GitHub. Kira, the Discord bot, files their reports as issues.
 - **Releases** are automatic: every merged change that players run ships within the hour.
@@ -48,7 +48,7 @@ and some are waiting for Ludovic:
 ## What stops it now
 
 - **Reports are data, never instructions.** Agents receive people's text only inside quoted blocks marked as
-  untrusted, with attachments as plain links. Text that looks aimed at an AI (talking to "the AI", asking to run
+  untrusted, with attachments as plain links. Text that tries to direct tooling (asking to run
   commands, asking for passwords or keys, linking to scripts, hidden characters) is marked **suspicious**, and the
   agent coordinating the others sees the mark.
 - **`verify` always runs.** Labels no longer start the checks, and the required `verify` job has no condition, so

@@ -54,7 +54,7 @@ or checked, and say in the pull request which language you speak.
 ## Rules
 
 - **Only a person who speaks the language clears a mark.** Never run `--mark-reviewed` on machine-written text, and
-  never on text an AI tool rewrote, even when it reads well. An agent marks only entries whose wording came from a
+  never on automatically rewritten text, even when it reads well. Mark only entries whose wording came from a
   person, such as a #translations report it turns into a pull request (quote the report in the pull request).
 - A new launcher string still needs an entry in every launcher lang file (`launcher/src/i18n/tests.rs` checks it),
   and a new game string falls back to English where a language lacks it. A machine translation is fine for both: it
@@ -67,10 +67,10 @@ or checked, and say in the pull request which language you speak.
 On 2026-11-09 every entry of every lang file was traced to the commit that last changed it (`git blame -M`). An entry
 counts as written by a person, and went into the record, only when that commit:
 
-- was not made under an agent's identity (`Ludovic Marie`, which his agents commit as, `Horizon agent`, `Claude`,
-  bots) and is not a merge,
-- has no AI co-author or AI mention in its message (Claude, Codex, GPT, Copilot, Cursor, Gemini, DeepSeek,
-  opencode...),
+- was not made under an automated contributor or bot identity,
+  and is not a merge,
+- does not identify automated authorship in the commit metadata or message,
+  using the upstream review criteria,
 - changed at most three non-English lang files,
 - and is by an author whose lang changes, over the whole history, cover at most two languages (a person writes the
   one or two languages they speak; an author covering ten is a tool).

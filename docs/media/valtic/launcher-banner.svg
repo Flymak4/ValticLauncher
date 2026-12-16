@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="title desc">
+<title id="title">Valtic Launcher</title><desc id="desc">Valtic's crimson V emblem beside a starry, pixel-styled mountain landscape.</desc>
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#10121f"/><stop offset="1" stop-color="#342841"/></linearGradient><linearGradient id="fade"><stop stop-color="#10111d"/><stop offset=".68" stop-color="#10111d" stop-opacity=".85"/><stop offset="1" stop-color="#10111d" stop-opacity="0"/></linearGradient><radialGradient id="moon"><stop stop-color="#e7cadc" stop-opacity=".25"/><stop offset="1" stop-color="#e7cadc" stop-opacity="0"/></radialGradient><linearGradient id="mark" x2="0.8" y2="1"><stop stop-color="#ffbacd"/><stop offset="1" stop-color="#d96987"/></linearGradient></defs>
+<rect width="1280" height="420" rx="24" fill="url(#sky)"/>
+<g fill="#eacada" opacity=".8"><circle cx="766" cy="50" r="2"/><circle cx="859" cy="92" r="2"/><circle cx="1133" cy="39" r="2.5"/><circle cx="1208" cy="98" r="1.5"/><circle cx="710" cy="117" r="1.7"/><circle cx="1174" cy="163" r="1"/><circle cx="929" cy="26" r="1.4"/><circle cx="1003" cy="59" r="1.7"/><circle cx="620" cy="28" r="1.2"/><circle cx="1243" cy="59" r="1.5"/><circle cx="785" cy="151" r="1.5"/><circle cx="1077" cy="153" r="2"/></g>
+<circle cx="1028" cy="109" r="134" fill="url(#moon)"/><circle cx="1028" cy="109" r="51" fill="#e7d4d7"/><circle cx="1048" cy="94" r="48" fill="#1c1c2c"/>
+<path d="M1191 33l-43 27" stroke="#f6cdd9" stroke-width="2" stroke-linecap="round"/><path d="M1159 52l-42 26" stroke="#f6cdd9" stroke-opacity=".23" stroke-width="2" stroke-linecap="round"/>
+<g shape-rendering="crispEdges">
+<path fill="#343347" d="M552 254h66v-32h42v-38h34v-34h47v-22h40v40h43v42h63v42h56v168H552zM898 244h59v-64h33v-29h29v-29h36v34h37v44h39v24h61v32h88v164H898z"/>
+<path fill="#555169" d="M694 150h47v-22h40v40h43v26h-40v-15h-45v-13h-45zM990 151h29v-29h36v34h37v29h-46v-20h-56z"/>
+<path fill="#242b3d" d="M643 281h66v-43h47v-24h42v-32h48v24h34v32h44v42h59v140H643zM1054 275h30v-33h42v-37h43v-30h41v45h34v57h36v143h-226z"/>
+<path fill="#17283a" d="M0 304h1280v116H0z"/>
+<g fill="#759b9b" opacity=".27"><rect x="706" y="326" width="211" height="3"/><rect x="948" y="347" width="255" height="3"/><rect x="784" y="365" width="161" height="2"/><rect x="1032" y="385" width="167" height="2"/><rect x="1124" y="314" width="120" height="2"/></g>
+<path fill="#253b3e" d="M896 320h23v-26h31v-29h30v-17h39v16h45v25h30v29h24v102H896z"/>
+<path fill="#496158" d="M919 294h31v-29h30v-17h39v16h45v25h30v13h-45v-10h-84v10h-46z"/>
+<path fill="#171c2a" d="M1138 420v-55h25v-23h40v-20h39v-28h38v126z"/>
+<path fill="#492f43" d="M1219 348v-59h12v-27h-28v-14h-36v-14h28v-25h53v-17h32v61h-24v34h-15v61z"/>
+<path fill="#a96c87" d="M1147 227h24v-19h29v-20h48v-16h32v83h-42v-14h-49v-14z"/>
+<path fill="#d692aa" d="M1171 208h29v-20h48v-16h32v32h-41v13h-44v10h-48v-19z"/>
+<path fill="#e9b5c5" d="M1234 183h39v10h-39zM1189 207h33v9h-33z"/>
+<g fill="#d59ab1"><rect x="1104" y="254" width="7" height="4"/><rect x="1151" y="283" width="6" height="3"/><rect x="1092" y="346" width="7" height="3"/><rect x="1200" y="310" width="6" height="4"/></g>
+</g>
+<rect width="930" height="420" rx="24" fill="url(#fade)"/>
+<g transform="translate(66 58)"><rect width="94" height="94" rx="22" fill="#2c2031" stroke="#8e536f" stroke-width="2"/><path d="M20 20h15v35h9v12h6V55h9V20h15v46H63v14H31V66H20z" fill="#562b45" transform="translate(2 3)"/><path d="M20 20h15v35h9v12h6V55h9V20h15v46H63v14H31V66H20z" fill="url(#mark)"/><rect x="23" y="23" width="9" height="3" fill="#ffdae2"/><rect x="62" y="23" width="9" height="3" fill="#ffdae2"/></g>
+<text x="66" y="210" font-family="system-ui,Arial,sans-serif" font-weight="800" font-size="79" letter-spacing="3" fill="#fbf4f6">VALTIC</text>
+<text x="70" y="256" font-family="system-ui,Arial,sans-serif" font-weight="600" font-size="32" letter-spacing="11" fill="#e9a7bd">LAUNCHER</text>
+<path d="M70 282h370" stroke="#a56b86" stroke-width="1" opacity=".6"/>
+<text x="70" y="320" font-family="system-ui,Arial,sans-serif" font-size="20" font-weight="500" fill="#e1d6e0">Your worlds. Your way to play.</text>
+<text x="70" y="362" font-family="system-ui,Arial,sans-serif" font-size="13" letter-spacing="2.5" fill="#a8acba">MINECRAFT JAVA EDITION  •  BUILT WITH RUST</text>
+</svg>
