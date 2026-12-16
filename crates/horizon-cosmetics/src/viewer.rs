@@ -5,9 +5,8 @@
 //!
 //! - **Animations** run on the game's clock (20 ticks a second), paused while the window is in
 //!   the background or nothing animates, so they go on where they stopped.
-//! - **At most 20 pictures a second** while something animates (`ANIMATION_FRAME`: one a game
-//!   tick, the unit animations are written in), 60 while the player drags or scrolls
-//!   (`MOVE_FRAME`); a change sooner than that waits for its turn.
+//! - Items and ordinary emotes redraw at 20 fps. Camera motion and smooth body
+//!   previews use the shorter drag interval without changing the game clock.
 //! - **Emotes** (`BodyMotion`): poses of the player model played once on the same clock; the
 //!   items follow their bones as posed (`preview::Draw::item_posed`).
 
@@ -18,7 +17,7 @@ use std::time::{Duration, Instant};
 
 /// The game's ticks, which item animations count in.
 pub const TICKS_PER_SECOND: f32 = 20.0;
-/// The shortest gap between two pictures while something animates: 20 a second, one a tick.
+/// Default gap between animation frames: 20 a second, one a tick.
 pub const ANIMATION_FRAME: Duration = Duration::from_millis(50);
 /// The shortest gap between two pictures for a drag or a scroll: 60 a second.
 pub const MOVE_FRAME: Duration = Duration::from_millis(16);
@@ -27,6 +26,11 @@ pub const MOVE_FRAME: Duration = Duration::from_millis(16);
 /// (`head`, `body`, `right_arm`…, as `preview::player_model` names them) `ticks` after it
 /// started. Parts it leaves out stay at rest.
 pub trait BodyMotion: Send + Sync {
+    /// Continuous poses can opt into the camera's faster refresh rate.
+    fn smooth_preview(&self) -> bool {
+        false
+    }
+
     /// How long it plays, in ticks.
     fn length(&self) -> f32;
     /// The parts' poses at `ticks` (0 to `length`).
@@ -167,17 +171,17 @@ impl Stage {
             .drawn
             .as_ref()
             .is_some_and(|(d, _)| d.camera != self.camera());
-        let gap = if camera_moved {
+        let smooth = self.emote.as_ref().is_some_and(|(m, _)| m.smooth_preview());
+        let animation_gap = if smooth { MOVE_FRAME } else { ANIMATION_FRAME };
+        let gap = if camera_moved || !moving {
             MOVE_FRAME
-        } else if moving {
-            ANIMATION_FRAME
         } else {
-            MOVE_FRAME
+            animation_gap
         };
         match self.drawn {
             Some((drawn, _)) if drawn == key => Frame {
                 shot: None,
-                wake: moving.then_some(ANIMATION_FRAME),
+                wake: moving.then_some(animation_gap),
             },
             Some((_, at)) if now.saturating_duration_since(at) < gap => Frame {
                 shot: None,
@@ -197,7 +201,7 @@ impl Stage {
                         ticks,
                         body,
                     }),
-                    wake: moving.then_some(ANIMATION_FRAME),
+                    wake: moving.then_some(animation_gap),
                 }
             }
         }
