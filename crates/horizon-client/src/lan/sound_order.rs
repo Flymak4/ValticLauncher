@@ -95,10 +95,39 @@ impl Hub {
 
     /// Entity tracking already builds packet bodies. Split its removal batch
     /// without decoding or changing any of its pairing/movement packets.
-    pub(super) fn hold_sound_removals(&self, conn: u32, packets: &mut Vec<Vec<u8>>) {
+    pub(super) fn hold_sound_removals(&self, conn: u32, packets: &mut Vec<super::Body>) {
         let mut order = self.sound_order.lock().unwrap();
         if order.protected.is_empty() {
             return;
+        }
+        // A run of entity changes holds no removal, and is kept whole (and shared) unless
+        // one of its packets is a removal: only such a run is unpacked, packet by packet,
+        // for the split below. Looking at packet ids copies nothing.
+        {
+            let mut at = 0;
+            while at < packets.len() {
+                let expanded = match &packets[at] {
+                    super::Body::Run(run)
+                        if run.packets().any(|packet| {
+                            Reader::new(packet).varint().ok() == Some(ids::REMOVE_ENTITIES)
+                        }) =>
+                    {
+                        Some(
+                            run.packets()
+                                .map(|packet| super::Body::Owned(packet.to_vec()))
+                                .collect::<Vec<_>>(),
+                        )
+                    }
+                    _ => None,
+                };
+                if let Some(expanded) = expanded {
+                    let count = expanded.len();
+                    packets.splice(at..=at, expanded);
+                    at += count;
+                } else {
+                    at += 1;
+                }
+            }
         }
         packets.retain_mut(|body| {
             let mut reader = Reader::new(body);
@@ -128,7 +157,7 @@ impl Hub {
                 return false;
             }
             debug_assert!(packet.ids.len() < original);
-            *body = C::RemoveEntities(packet).encode();
+            *body = C::RemoveEntities(packet).encode().into();
             true
         });
     }

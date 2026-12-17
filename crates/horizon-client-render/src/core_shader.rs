@@ -4,19 +4,23 @@
 //!
 //! The pack's GLSL (26.3's `#include` or the older `#moj_import`, with explicit locations or
 //! without) is written again as the Vulkan-flavoured GLSL 450 naga reads:
+//! - GLSL vanilla's GL compiler takes and naga doesn't is rewritten first ([`glsl_fixups`]: a
+//!   helper taking the `sampler2D` it reads, an array sized by its initializer only);
 //! - includes are inlined, each file once (as `GlslPreprocessor` imported them), from `include`;
 //! - vanilla's uniform blocks get the bindings of [`BLOCKS`], and each of [`SAMPLERS`] is split
 //!   into a texture and a sampler object, combined again where the sampler is named;
 //! - the vertex inputs become globals the caller's [`Glue`] fills before the pack's `main`
-//!   (renamed `hz_main`) runs, and `gl_VertexID` reads the glue's expression;
+//!   (renamed `hz_main`) runs, and `gl_VertexID` and `gl_VertexIndex` read the glue's expression;
 //! - varyings get locations by name across the stages, the fragment output location 0.
 
 use std::collections::HashSet;
 use std::fmt::Write;
 
 use naga::ShaderStage;
-use naga::front::glsl::{Frontend, Options};
+use naga::front::glsl::Options;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
+
+mod glsl_fixups;
 
 /// Vanilla's uniform blocks (`shaders/include/*.glsl`) and their bindings in set 0.
 pub const BLOCKS: [(&str, u32); 4] = [
@@ -43,8 +47,15 @@ pub struct Glue<'a> {
     pub setup: &'a str,
     /// Statements after it, on `gl_Position`.
     pub finish: &'a str,
-    /// The expression `gl_VertexID` reads.
+    /// The expression the pack's `gl_VertexID` and `gl_VertexIndex` read.
     pub vertex_id: &'a str,
+}
+
+/// The engine's colour storage conversion, applied after the pack's fragment stage.
+pub(crate) struct FragmentGlue<'a> {
+    pub prelude: &'a str,
+    /// A GLSL expression of the vanilla colour `hz_color`.
+    pub color: &'a str,
 }
 
 /// A pipeline's two stages, validated.
@@ -52,6 +63,15 @@ pub struct Glue<'a> {
 pub struct CoreProgram {
     pub vertex: naga::Module,
     pub fragment: naga::Module,
+    /// The blocks and samplers that are none of vanilla's, in binding order: the `i`th is at
+    /// [`other_binding`]`(i)` (a sampler's object one after its texture; a block leaves that
+    /// binding unused).
+    pub other: Vec<String>,
+}
+
+/// The binding of the `index`th block or sampler of [`CoreProgram::other`].
+pub fn other_binding(index: usize) -> u32 {
+    OTHER_BINDINGS + 2 * index as u32
 }
 
 /// The shaders of one pipeline (`text.vsh`, `text.fsh`) with vanilla's `defines` for it.
@@ -63,77 +83,250 @@ pub fn translate_core(
     include: &dyn Fn(&str) -> Option<String>,
     glue: &Glue,
 ) -> Result<CoreProgram, String> {
+    translate_core_with(vertex, fragment, defines, include, glue, &|_| false)
+}
+
+/// [`translate_core`] for a pipeline that also gives the blocks and samplers `provided` says
+/// yes to, at their [`CoreProgram::other`] bindings; the others are still an error. `provided`
+/// answers a block's name and a sampler's alike: the caller knows which kind each one is.
+pub fn translate_core_with(
+    vertex: &str,
+    fragment: &str,
+    defines: &[&str],
+    include: &dyn Fn(&str) -> Option<String>,
+    glue: &Glue,
+    provided: &dyn Fn(&str) -> bool,
+) -> Result<CoreProgram, String> {
+    translate_core_mapped(vertex, fragment, defines, include, glue, provided, None)
+}
+
+/// One GLSL core shader stage and its resource directory for relative `#include`s.
+pub(crate) struct CoreStage<'a> {
+    pub src: &'a str,
+    pub dir: &'a str,
+}
+
+/// Which stage of a core-shader pair failed translation.
+#[derive(Debug)]
+pub(crate) enum CoreStageError {
+    Vertex(String),
+    Fragment(String),
+    Link(String),
+}
+
+impl CoreStageError {
+    fn into_message(self) -> String {
+        match self {
+            Self::Vertex(e) => format!("vertex shader: {e}"),
+            Self::Fragment(e) => format!("fragment shader: {e}"),
+            Self::Link(e) => e,
+        }
+    }
+}
+
+pub(crate) fn translate_core_mapped(
+    vertex: &str,
+    fragment: &str,
+    defines: &[&str],
+    include: &dyn Fn(&str) -> Option<String>,
+    glue: &Glue,
+    provided: &dyn Fn(&str) -> bool,
+    fragment_glue: Option<&FragmentGlue<'_>>,
+) -> Result<CoreProgram, String> {
     const CORE: &str = "minecraft:shaders/core/";
-    let vertex_text = strip_comments(&expand(vertex, CORE, include)?);
-    let fragment_text = strip_comments(&expand(fragment, CORE, include)?);
+    translate_core_in_dirs(
+        CoreStage {
+            src: vertex,
+            dir: CORE,
+        },
+        CoreStage {
+            src: fragment,
+            dir: CORE,
+        },
+        defines,
+        include,
+        glue,
+        (provided, &[]),
+        fragment_glue,
+    )
+    .map_err(CoreStageError::into_message)
+}
+
+pub(crate) fn translate_core_in_dirs(
+    vertex: CoreStage<'_>,
+    fragment: CoreStage<'_>,
+    defines: &[&str],
+    include: &dyn Fn(&str) -> Option<String>,
+    glue: &Glue,
+    (provided, reserved): (&dyn Fn(&str) -> bool, &[&str]),
+    fragment_glue: Option<&FragmentGlue<'_>>,
+) -> Result<CoreProgram, CoreStageError> {
     let mut names = Names::default();
-    let vertex_code = rewrite(&vertex_text, ShaderStage::Vertex, glue, &mut names)
-        .map_err(|e| format!("vertex shader: {e}"))?;
-    let fragment_code = rewrite(&fragment_text, ShaderStage::Fragment, glue, &mut names)
-        .map_err(|e| format!("fragment shader: {e}"))?;
-    let vertex = compile(ShaderStage::Vertex, &vertex_code, defines)
-        .map_err(|e| format!("vertex shader: {e}"))?;
-    let fragment = compile(ShaderStage::Fragment, &fragment_code, defines)
-        .map_err(|e| format!("fragment shader: {e}"))?;
+    // Reserve fixed host bindings before scanning even inactive preprocessor branches.
+    for name in reserved {
+        names.other_binding(name);
+    }
+    let mut stage = |input: CoreStage<'_>, kind, fragment_glue: Option<&FragmentGlue<'_>>| {
+        let mut map = SourceMap::default();
+        let expanded = expand_mapped(input.src, input.dir, include, Some(&mut map))?;
+        let (text, fixup_lines) =
+            glsl_fixups::fixups_mapped(&strip_null_directives(&strip_comments(&expanded)));
+        map.fixup_lines = fixup_lines;
+        let code = rewrite(&text, kind, glue, &mut names, fragment_glue, &mut map)?;
+        compile(kind, &code, &map, defines, &names, provided)
+    };
+    let vertex = stage(vertex, ShaderStage::Vertex, None).map_err(CoreStageError::Vertex)?;
+    let fragment =
+        stage(fragment, ShaderStage::Fragment, fragment_glue).map_err(CoreStageError::Fragment)?;
     let given = locations(&vertex, false);
     if let Some(missing) = locations(&fragment, true)
         .into_iter()
         .find(|l| !given.contains(l))
     {
-        return Err(format!(
+        return Err(CoreStageError::Link(format!(
             "the fragment shader reads location {missing}, which the vertex shader doesn't write"
-        ));
+        )));
     }
-    Ok(CoreProgram { vertex, fragment })
+    Ok(CoreProgram {
+        vertex,
+        fragment,
+        other: names.other,
+    })
 }
 
+/// A bound on a pack's includes, which are pasted every time (`post_glsl` keeps the same one).
+pub(crate) const MAX_PASTES: u32 = 1024;
+pub(crate) const MAX_EXPANDED: usize = 1 << 20;
+
 /// The file with its includes inlined (`#include <ns:path>`, `#include "relative"` and the same
-/// with `#moj_import`), each file once, `#version` and `#extension` lines dropped.
-fn expand(
+/// with `#moj_import`), `#version` and `#extension` lines dropped. An `#include` is pasted every
+/// time, as vanilla's shaderc does (the files' `#ifndef` guards keep one copy); a `#moj_import`
+/// once.
+pub(crate) fn expand(
     text: &str,
     dir: &str,
     include: &dyn Fn(&str) -> Option<String>,
 ) -> Result<String, String> {
+    expand_mapped(text, dir, include, None)
+}
+
+/// Record only discontinuities, not a path or a line number per shader line.
+#[derive(Default)]
+struct SourceMap {
+    files: Vec<String>,
+    // First expanded line, file (zero is the stage), first original line.
+    spans: Vec<(usize, usize, usize)>,
+    // For each 0-based line of the post-fixup text, its 1-based expanded line.
+    fixup_lines: Vec<usize>,
+    // First rewritten line, post-fixup line that produced it.
+    rewrites: Vec<(usize, usize)>,
+    expanded: usize,
+}
+
+impl SourceMap {
+    fn location(&self, raw: usize) -> String {
+        let i = self.rewrites.partition_point(|&(start, _)| start <= raw);
+        let fixup_line = match self.rewrites[..i].last() {
+            Some(&(start, original)) => original + raw - start,
+            None => raw,
+        };
+        let line = self
+            .fixup_lines
+            .get(fixup_line.saturating_sub(1))
+            .copied()
+            .unwrap_or(fixup_line);
+        let i = self.spans.partition_point(|&(start, _, _)| start <= line);
+        let Some(&(start, file, original)) = self.spans[..i].last() else {
+            return format!("line {line}");
+        };
+        let line = original + line - start;
+        if file == 0 {
+            return format!("line {line}");
+        }
+        let id = &self.files[file - 1];
+        let path = id.replace(':', "/");
+        format!("assets/{path}: line {line}")
+    }
+}
+
+fn expand_mapped(
+    text: &str,
+    dir: &str,
+    include: &dyn Fn(&str) -> Option<String>,
+    map: Option<&mut SourceMap>,
+) -> Result<String, String> {
+    struct Output<'a> {
+        text: String,
+        map: Option<&'a mut SourceMap>,
+        file: usize,
+    }
     fn walk(
         text: &str,
         dir: &str,
         include: &dyn Fn(&str) -> Option<String>,
         seen: &mut HashSet<String>,
+        pastes: &mut u32,
         depth: u32,
-        out: &mut String,
+        output: &mut Output<'_>,
     ) -> Result<(), String> {
         if depth > 16 {
             return Err("includes nest more than 16 deep".into());
         }
-        for line in text.lines() {
+        for (number, line) in text.lines().enumerate() {
             let directive = line.trim_start().strip_prefix('#').map(str::trim_start);
             let target = directive.and_then(|d| {
                 d.strip_prefix("include")
-                    .or_else(|| d.strip_prefix("moj_import"))
-                    .map(str::trim)
+                    .map(|t| (t.trim(), false))
+                    .or_else(|| d.strip_prefix("moj_import").map(|t| (t.trim(), true)))
             });
-            if let Some(target) = target {
+            if let Some((target, once)) = target {
                 let id = include_id(target, dir).ok_or_else(|| format!("bad include {target}"))?;
-                if seen.insert(id.clone()) {
+                if seen.insert(id.clone()) || !once {
+                    *pastes += 1;
+                    if *pastes > MAX_PASTES {
+                        return Err(format!("includes paste more than {MAX_PASTES} files"));
+                    }
                     let file = include(&id).ok_or_else(|| format!("{id} not found"))?;
                     let parent = &id[..id.rfind('/').map_or(id.len(), |i| i + 1)];
-                    walk(&file, parent, include, seen, depth + 1, out)?;
+                    let caller = output.file;
+                    if let Some(map) = &mut output.map {
+                        map.files.push(id.clone());
+                        output.file = map.files.len();
+                    }
+                    walk(&file, parent, include, seen, pastes, depth + 1, output)?;
+                    output.file = caller;
                 }
-                out.push('\n');
-            } else if directive
+            } else if !directive
                 .is_some_and(|d| d.starts_with("version") || d.starts_with("extension"))
             {
-                out.push('\n');
-            } else {
-                out.push_str(line);
-                out.push('\n');
+                output.text.push_str(line);
+            }
+            output.text.push('\n');
+            if let Some(map) = &mut output.map {
+                map.expanded += 1;
+                if map
+                    .spans
+                    .last()
+                    .is_none_or(|&(_, file, _)| file != output.file)
+                {
+                    map.spans.push((map.expanded, output.file, number + 1));
+                }
+            }
+            if output.text.len() > MAX_EXPANDED {
+                return Err(format!(
+                    "includes grow the shader past {MAX_EXPANDED} bytes"
+                ));
             }
         }
         Ok(())
     }
-    let mut out = String::new();
-    walk(text, dir, include, &mut HashSet::new(), 0, &mut out)?;
-    Ok(out)
+    let mut out = Output {
+        text: String::new(),
+        map,
+        file: 0,
+    };
+    walk(text, dir, include, &mut HashSet::new(), &mut 0, 0, &mut out)?;
+    Ok(out.text)
 }
 
 /// `<ns:path>` under `shaders/include` (`minecraft` when there's no namespace), or `"path"` from
@@ -156,6 +349,22 @@ fn include_id(target: &str, dir: &str) -> Option<String> {
         }
     }
     Some(format!("{ns}:{}", parts.join("/")))
+}
+
+/// Replace bare `#` null-directive lines (GLSL §3.3) with empty lines, preserving line numbers.
+fn strip_null_directives(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for chunk in text.split_inclusive('\n') {
+        let (line, nl) = match chunk.strip_suffix('\n') {
+            Some(l) => (l, "\n"),
+            None => (chunk, ""),
+        };
+        if line.trim() != "#" {
+            out.push_str(line);
+        }
+        out.push_str(nl);
+    }
+    out
 }
 
 /// Comments as spaces, line breaks kept.
@@ -289,14 +498,16 @@ fn block_name(line: &str) -> Option<&str> {
     let rest = line[at + "uniform".len()..].trim();
     let name_end = rest.find(|c: char| !is_ident(c)).unwrap_or(rest.len());
     let (name, tail) = rest.split_at(name_end);
-    (!name.is_empty() && matches!(tail.trim(), "" | "{")).then_some(name)
+    // `{` alone, or the whole block on the line (`uniform Day { float daylight; };`).
+    (!name.is_empty() && (tail.trim().is_empty() || tail.trim_start().starts_with('{')))
+        .then_some(name)
 }
 
-/// What the two stages share: the vertex stage's outputs in location order, and the names of
+/// What the two stages share: the vertex stage's outputs and their locations, and the names of
 /// the blocks and samplers of other pipelines in binding order.
 #[derive(Default)]
 struct Names {
-    varyings: Vec<String>,
+    varyings: Vec<(String, u32)>,
     other: Vec<String>,
 }
 
@@ -304,8 +515,8 @@ impl Names {
     fn location(&self, varying: &str) -> Option<u32> {
         self.varyings
             .iter()
-            .position(|v| v == varying)
-            .map(|i| i as u32)
+            .find(|(v, _)| v == varying)
+            .map(|(_, location)| *location)
     }
 
     /// A block or sampler of another pipeline: its binding (two for a sampler).
@@ -317,16 +528,19 @@ impl Names {
                 self.other.len() - 1
             }
         };
-        OTHER_BINDINGS + 2 * index as u32
+        other_binding(index)
     }
 }
 
-/// One stage written again for naga (see the module's notes).
+/// One stage written again for naga (see the module's notes), with the number of prelude lines
+/// inserted before the shader's own code so error lines can be mapped back.
 fn rewrite(
     text: &str,
     stage: ShaderStage,
     glue: &Glue,
     names: &mut Names,
+    fragment_glue: Option<&FragmentGlue<'_>>,
+    map: &mut SourceMap,
 ) -> Result<String, String> {
     let vertex = stage == ShaderStage::Vertex;
     let mut out = String::from("#version 450 core\n");
@@ -337,8 +551,28 @@ fn rewrite(
             writeln!(out, "{ty} {name};").unwrap();
         }
     }
+    if let Some(glue) = fragment_glue {
+        out.push_str(glue.prelude);
+        out.push('\n');
+    }
+    // Where the pack's own code starts: the glue above it is left as it is.
+    let pack_start = out.len();
+    let mut generated = out.matches('\n').count() + 1;
+    map.rewrites.push((generated, 1));
     let mut outputs: Vec<&str> = Vec::new();
-    for source_line in text.lines() {
+    let mut color_output = false;
+    let explicit: Vec<u32> = if vertex {
+        text.lines()
+            .flat_map(declaration_lines)
+            .filter_map(declaration)
+            .filter(|d| d.storage == "out")
+            .filter_map(|d| d.location)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    for (number, source_line) in text.lines().enumerate() {
+        let start = out.len();
         for line in declaration_lines(source_line) {
             if let Some(name) = block_name(line) {
                 let binding = BLOCKS
@@ -417,10 +651,21 @@ fn rewrite(
                 }
                 "out" if vertex => {
                     // One location each: naga takes scalars and vectors only.
-                    let location = names.location(decl.name).unwrap_or_else(|| {
-                        names.varyings.push(decl.name.to_owned());
-                        names.varyings.len() as u32 - 1
-                    });
+                    let location = decl
+                        .location
+                        .or_else(|| names.location(decl.name))
+                        .unwrap_or_else(|| {
+                            (0..)
+                                .find(|l| {
+                                    !explicit.contains(l)
+                                        && names.varyings.iter().all(|(_, v)| v != l)
+                                })
+                                .unwrap_or_default()
+                        });
+                    let varying = (decl.name.to_owned(), location);
+                    if !names.varyings.contains(&varying) {
+                        names.varyings.push(varying);
+                    }
                     writeln!(
                         out,
                         "layout(location = {location}) {qualifiers} out {} {};",
@@ -429,9 +674,12 @@ fn rewrite(
                     .unwrap();
                 }
                 "in" => {
-                    let location = names.location(decl.name).ok_or_else(|| {
-                        format!("input {} isn't written by the vertex shader", decl.name)
-                    })?;
+                    let location = decl
+                        .location
+                        .or_else(|| names.location(decl.name))
+                        .ok_or_else(|| {
+                            format!("input {} isn't written by the vertex shader", decl.name)
+                        })?;
                     writeln!(
                         out,
                         "layout(location = {location}) {qualifiers} in {} {};",
@@ -449,24 +697,68 @@ fn rewrite(
                             outputs.len() - 1
                         }) as u32
                     });
-                    writeln!(
-                        out,
-                        "layout(location = {location}) out {} {};",
-                        decl.ty, decl.name
-                    )
-                    .unwrap();
+                    let implicit = decl.location.is_none();
+                    if (location == 0 || implicit) && fragment_glue.is_some() {
+                        // Branches (`#ifdef PER_FACE_LIGHTING` ... `#else`) may name different
+                        // outputs, each first in its branch: the preprocessor keeps the first
+                        // active one as the colour.
+                        color_output = true;
+                        writeln!(
+                            out,
+                            "{} {};\n#ifndef hz_pack_color\n#define hz_pack_color {}\n#endif",
+                            decl.ty, decl.name, decl.name
+                        )
+                        .unwrap();
+                    } else {
+                        writeln!(
+                            out,
+                            "layout(location = {location}) out {} {};",
+                            decl.ty, decl.name
+                        )
+                        .unwrap();
+                    }
                 }
             }
         }
+        let count = out[start..].matches('\n').count();
+        if count != 1 {
+            for extra in 1..count {
+                map.rewrites.push((generated + extra, number + 1));
+            }
+            map.rewrites.push((generated + count, number + 2));
+        }
+        generated += count;
     }
     if !vertex {
+        if let Some(glue) = fragment_glue {
+            if !color_output {
+                return Err("no colour output".into());
+            }
+            let pack = rename_main(&out[pack_start..]);
+            let mut code = format!("{}{pack}", &out[..pack_start]);
+            writeln!(
+                code,
+                "layout(location=0) out vec4 hz_out;\n\
+                 void main() {{ hz_main(); vec4 hz_color = hz_pack_color; hz_out = {}; }}",
+                glue.color,
+            )
+            .unwrap();
+            return Ok(code);
+        }
         return Ok(out);
     }
-    let mut code = replace_ident(
-        &rename_main(&out),
-        "gl_VertexID",
-        &format!("({})", glue.vertex_id),
+    // The pack's `gl_VertexID` and 26.3's `gl_VertexIndex` both mean vanilla's vertex number
+    // (four per quad, an `int`): both read the glue's expression, which for a pipeline that
+    // draws six vertices per quad turns its own `gl_VertexIndex` back into that number. Only the
+    // pack's code is rewritten, so the glue's expression keeps reading the real index.
+    let vertex_id = format!("({})", glue.vertex_id);
+    let pack = replace_ident(
+        &rename_main(&out[pack_start..]),
+        "gl_VertexIndex",
+        &vertex_id,
     );
+    let pack = replace_ident(&pack, "gl_VertexID", &vertex_id);
+    let mut code = format!("{}{pack}", &out[..pack_start]);
     write!(
         code,
         "void main() {{\n{}\nhz_main();\n{}\n}}\n",
@@ -497,23 +789,66 @@ fn rename_main(text: &str) -> String {
     out
 }
 
-/// Parses and validates one stage; errors name the line of the rewritten code.
-fn compile(stage: ShaderStage, code: &str, defines: &[&str]) -> Result<naga::Module, String> {
+/// Parses and validates one stage; errors name the line relative to the shader's own code
+/// (past `prelude_lines`).
+fn compile(
+    stage: ShaderStage,
+    code: &str,
+    map: &SourceMap,
+    defines: &[&str],
+    names: &Names,
+    provided: &dyn Fn(&str) -> bool,
+) -> Result<naga::Module, String> {
     let mut options = Options::from(stage);
     for define in defines {
-        options.defines.insert((*define).to_owned(), String::new());
+        let (name, value) = define.split_once(' ').unwrap_or((define, ""));
+        options.defines.insert(name.to_owned(), value.to_owned());
     }
-    let module = Frontend::default().parse(&options, code).map_err(|e| {
-        e.errors
+    // Both recurse per level of the shader's nesting: on the stack sized for it.
+    let (module, info) =
+        horizon_shaders::on_glsl_stack(|| parse_and_validate(&options, code, map))??;
+    let entry = info.get_entry_point(0);
+    for (handle, global) in module.global_variables.iter() {
+        let Some(binding) = global.binding.as_ref().map(|b| b.binding) else {
+            continue;
+        };
+        if binding >= OTHER_BINDINGS && !entry[handle].is_empty() {
+            // The name it was declared with (a block's instance may have none).
+            let index = ((binding - OTHER_BINDINGS) / 2) as usize;
+            let name = names.other.get(index).map_or("?", String::as_str);
+            if provided(name) {
+                continue;
+            }
+            return Err(format!("{name} is not a block or sampler of this pipeline"));
+        }
+    }
+    Ok(module)
+}
+
+fn parse_and_validate(
+    options: &Options,
+    code: &str,
+    map: &SourceMap,
+) -> Result<(naga::Module, naga::valid::ModuleInfo), String> {
+    let module = horizon_shaders::parse_glsl(options, code).map_err(|e| {
+        const MAX_ERRORS: usize = 5;
+        let total = e.errors.len();
+        let mut msg = e
+            .errors
             .iter()
+            .take(MAX_ERRORS)
             .map(|e| {
                 let start = e.meta.to_range().map_or(0, |r| r.start);
-                let line = code[..start.min(code.len())].matches('\n').count() + 1;
-                let source = code.lines().nth(line - 1).unwrap_or("").trim();
-                format!("line {line} ({source}): {}", e.kind)
+                let raw_line = code[..start.min(code.len())].matches('\n').count() + 1;
+                let source = code.lines().nth(raw_line - 1).unwrap_or("").trim();
+                format!("{} ({source}): {}", map.location(raw_line), e.kind)
             })
             .collect::<Vec<_>>()
-            .join("; ")
+            .join("; ");
+        if total > MAX_ERRORS {
+            let _ = write!(msg, "; ... (+{} more)", total - MAX_ERRORS);
+        }
+        msg
     })?;
     let info = Validator::new(ValidationFlags::all(), Capabilities::all())
         .validate(&module)
@@ -527,22 +862,7 @@ fn compile(stage: ShaderStage, code: &str, defines: &[&str]) -> Result<naga::Mod
             }
             message
         })?;
-    let entry = info.get_entry_point(0);
-    for (handle, global) in module.global_variables.iter() {
-        let other = global
-            .binding
-            .as_ref()
-            .is_some_and(|b| b.binding >= OTHER_BINDINGS);
-        if other && !entry[handle].is_empty() {
-            let name = global.name.as_deref().unwrap_or("?");
-            let name = name
-                .strip_prefix("hz_tex_")
-                .or_else(|| name.strip_prefix("hz_smp_"))
-                .unwrap_or(name);
-            return Err(format!("{name} is not a block or sampler of this pipeline"));
-        }
-    }
-    Ok(module)
+    Ok((module, info))
 }
 
 /// The locations the entry point reads (`inputs`) or writes.
@@ -633,6 +953,44 @@ mod tests {
         assert_eq!(program.fragment.entry_points.len(), 1);
     }
 
+    /// A 26.3 pack's `gl_VertexIndex` means vanilla's vertex number, four per quad. The text
+    /// pipeline draws six per glyph, so the pack's code must read the glue's `hz_vertex_id()`
+    /// (as `gl_VertexID` does), never the raw index.
+    #[test]
+    fn a_packs_gl_vertex_index_reads_the_glues_vertex_number() {
+        let vsh = "#version 330\n#include <minecraft:dynamictransforms.glsl>\n#include <minecraft:projection.glsl>\n\
+            layout(location = 0) in vec3 Position;\nlayout(location = 1) in vec4 Color;\nlayout(location = 2) in vec2 UV0;\n\
+            layout(location = 2) out vec4 vertexColor;\nlayout(location = 3) out vec2 texCoord0;\n\
+            void main() {\n    int corner = gl_VertexIndex % 4;\n\
+                gl_Position = ProjMat * ModelViewMat * vec4(Position + vec3(float(corner), 0.0, 0.0), 1.0);\n\
+                vertexColor = Color;\n    texCoord0 = UV0;\n}\n";
+        let program = translate_core(vsh, VANILLA_FSH, &["IS_GUI"], &include, &GLUE).unwrap();
+        let module = &program.vertex;
+        let named = |name: &str| {
+            module
+                .functions
+                .iter()
+                .find(|(_, f)| f.name.as_deref() == Some(name))
+                .unwrap_or_else(|| panic!("no {name}"))
+        };
+        let (vertex_id, _) = named("hz_vertex_id");
+        let (_, pack_main) = named("hz_main");
+        fn calls(block: &naga::Block, target: naga::Handle<naga::Function>) -> bool {
+            block.iter().any(|statement| match statement {
+                naga::Statement::Call { function, .. } => *function == target,
+                naga::Statement::Block(inner) => calls(inner, target),
+                naga::Statement::If { accept, reject, .. } => {
+                    calls(accept, target) || calls(reject, target)
+                }
+                naga::Statement::Loop {
+                    body, continuing, ..
+                } => calls(body, target) || calls(continuing, target),
+                _ => false,
+            })
+        }
+        assert!(calls(&pack_main.body, vertex_id));
+    }
+
     /// A 26.2-style pack shader as a HUD pack writes it: `#moj_import`, no locations, a flat
     /// varying, `gl_VertexID`, `texelFetch` and `textureSize` on the glyph atlas, `GameTime`.
     #[test]
@@ -667,6 +1025,96 @@ mod tests {
     }
 
     #[test]
+    fn explicit_varying_locations_are_kept() {
+        let vsh = "#version 330\nin vec3 Position;\n\
+            #ifdef IS_GUI\nlayout(location = 4) out float gui;\n#else\nlayout(location = 4) out float world;\n#endif\n\
+            layout(location = 13) out vec4 a;\nout float b;\n\
+            void main() { gl_Position = vec4(Position, 1.0); a = vec4(1.0); b = 1.0;\n\
+            #ifdef IS_GUI\ngui = 1.0;\n#else\nworld = 1.0;\n#endif\n}\n";
+        let fsh = "#version 330\n#ifdef IS_GUI\nlayout(location = 4) in float gui;\n#endif\n\
+            layout(location = 13) in vec4 a;\nin float b;\nout vec4 fragColor;\n\
+            void main() { fragColor = a * b;\n#ifdef IS_GUI\nfragColor *= gui;\n#endif\n}\n";
+        let program = translate_core(vsh, fsh, &["IS_GUI"], &include, &GLUE).unwrap();
+        let mut read = locations(&program.fragment, true);
+        read.sort_unstable();
+        assert_eq!(read, [0, 4, 13]);
+    }
+
+    #[test]
+    fn an_include_is_pasted_every_time_and_a_moj_import_once() {
+        let file = |id: &str| {
+            (id == "minecraft:shaders/include/g.glsl")
+                .then(|| "#ifndef G\n#define G\nconst float g = 1.0;\n#endif\n".to_owned())
+        };
+        let twice =
+            "#ifdef A\n#include <minecraft:g.glsl>\n#else\n#include <minecraft:g.glsl>\n#endif\n";
+        let expanded = expand(twice, "minecraft:shaders/core/", &file).unwrap();
+        assert_eq!(expanded.matches("const float g").count(), 2);
+        let imported = expand(
+            &twice.replace("#include", "#moj_import"),
+            "minecraft:shaders/core/",
+            &file,
+        )
+        .unwrap();
+        assert_eq!(imported.matches("const float g").count(), 1);
+    }
+
+    #[test]
+    fn a_location_another_branch_gave_the_same_name_isnt_reused() {
+        let vsh = "#version 330\nin vec3 Position;\n\
+            #ifdef IS_GUI\nlayout(location = 0) out vec4 vertexColor;\n\
+            #else\nlayout(location = 1) out vec4 vertexColor;\nlayout(location = 0) out vec4 worldOther;\n#endif\n\
+            void main() { gl_Position = vec4(Position, 1.0); vertexColor = vec4(1.0);\n\
+            #ifndef IS_GUI\nworldOther = vec4(0.5);\n#endif\n}\n";
+        let fsh = "#version 330\n\
+            #ifdef IS_GUI\nlayout(location = 0) in vec4 vertexColor;\n\
+            #else\nlayout(location = 1) in vec4 vertexColor;\nlayout(location = 0) in vec4 worldOther;\n#endif\n\
+            out vec4 fragColor;\nvoid main() { fragColor = vertexColor;\n\
+            #ifndef IS_GUI\nfragColor *= worldOther;\n#endif\n}\n";
+        let world = translate_core(vsh, fsh, &[], &include, &GLUE).unwrap();
+        let mut written = locations(&world.vertex, false);
+        written.sort_unstable();
+        assert_eq!(written, [0, 1]);
+        let mut read = locations(&world.fragment, true);
+        read.sort_unstable();
+        assert_eq!(read, [0, 1]);
+        let gui = translate_core(vsh, fsh, &["IS_GUI"], &include, &GLUE).unwrap();
+        assert_eq!(locations(&gui.vertex, false), [0]);
+    }
+
+    #[test]
+    fn includes_that_multiply_are_refused_once_over_budget() {
+        let file = |id: &str| {
+            let level: u32 = id
+                .strip_prefix("minecraft:shaders/include/l")?
+                .strip_suffix(".glsl")?
+                .parse()
+                .ok()?;
+            let next = format!("#include <minecraft:l{}.glsl>\n", level + 1).repeat(4);
+            Some(format!(
+                "#ifndef L{level}\n#define L{level}\n{}#endif\n",
+                if level < 15 { next.as_str() } else { "" }
+            ))
+        };
+        let error = expand(
+            "#include <minecraft:l0.glsl>\n",
+            "minecraft:shaders/core/",
+            &file,
+        )
+        .unwrap_err();
+        assert!(error.contains("paste more than"), "{error}");
+    }
+
+    #[test]
+    fn a_define_with_a_value_is_defined_to_it() {
+        let vsh = "#version 330\nin vec3 Position;\n\
+            void main() { gl_Position = vec4(Position, float(COUNT)); }\n";
+        let fsh =
+            "#version 330\nout vec4 fragColor;\nvoid main() { fragColor = vec4(COUNT / 4); }\n";
+        assert!(translate_core(vsh, fsh, &["COUNT 8"], &include, &GLUE).is_ok());
+    }
+
+    #[test]
     fn minified_varying_declarations_are_rewritten() {
         let vsh = "#version 330\nout float sphericalVertexDistance;out float cylindricalVertexDistance;\
             void main() { sphericalVertexDistance = 0.0; cylindricalVertexDistance = 0.0; \
@@ -684,6 +1132,63 @@ mod tests {
         let fsh = "#version 330\nin vec4 vertexColor;out vec4 fragColor;\
             void main() { fragColor = vertexColor; }\n";
         translate_core(vsh, fsh, &[], &include, &GLUE).unwrap();
+    }
+
+    /// A block declared on one line, as packs write a one-float uniform, is bound like one
+    /// over several lines; the blocks and samplers the caller provides are accepted, in binding
+    /// order, and one it doesn't provide is not.
+    #[test]
+    fn a_block_on_one_line_is_bound_and_provided_blocks_are_accepted() {
+        let vsh = "#version 330\nlayout(std140) uniform Day { float daylight; };\nout vec4 vertexColor;\n\
+            void main() { vertexColor = vec4(daylight); gl_Position = vec4(0.0); }\n";
+        let fsh = "#version 330\nuniform sampler2D Bounds;\nin vec4 vertexColor;\nout vec4 fragColor;\n\
+            void main() { fragColor = vertexColor * texture(Bounds, vec2(0.5)); }\n";
+        let both = |name: &str| name == "Day" || name == "Bounds";
+        let program = translate_core_with(vsh, fsh, &[], &include, &GLUE, &both).unwrap();
+        assert_eq!(program.other, ["Day", "Bounds"]);
+        // The bindings the caller gives them at.
+        let bindings = |module: &naga::Module| -> Vec<(Option<String>, u32)> {
+            module
+                .global_variables
+                .iter()
+                .filter_map(|(_, g)| Some((g.name.clone(), g.binding.as_ref()?.binding)))
+                .collect()
+        };
+        assert!(
+            bindings(&program.vertex)
+                .iter()
+                .any(|(_, b)| *b == other_binding(0)),
+            "{:?}",
+            bindings(&program.vertex)
+        );
+        let fragment = bindings(&program.fragment);
+        assert!(
+            fragment.contains(&(Some("hz_tex_Bounds".into()), other_binding(1))),
+            "{fragment:?}"
+        );
+        assert!(
+            fragment.contains(&(Some("hz_smp_Bounds".into()), other_binding(1) + 1)),
+            "{fragment:?}"
+        );
+        let error = translate_core(vsh, fsh, &[], &include, &GLUE).unwrap_err();
+        assert!(error.contains("Day is not a block or sampler"), "{error}");
+        let only_day = |name: &str| name == "Day";
+        let error = translate_core_with(vsh, fsh, &[], &include, &GLUE, &only_day).unwrap_err();
+        assert!(
+            error.contains("Bounds is not a block or sampler"),
+            "{error}"
+        );
+    }
+
+    /// Only a uniform block's declaration names a block, written over several lines or on one.
+    #[test]
+    fn block_names_are_read_from_block_declarations_only() {
+        assert_eq!(block_name("layout(std140) uniform Day {"), Some("Day"));
+        assert_eq!(block_name("uniform Day { float daylight; };"), Some("Day"));
+        assert_eq!(block_name("uniform Foo{"), Some("Foo"));
+        assert_eq!(block_name("uniform Globals"), Some("Globals"));
+        assert_eq!(block_name("uniform float x;"), None);
+        assert_eq!(block_name("uniform sampler2D Sampler0;"), None);
     }
 
     #[test]
@@ -710,6 +1215,33 @@ mod tests {
         );
     }
 
+    /// `entity.fsh` in shape: each `PER_FACE_LIGHTING` branch names its own colour output.
+    #[test]
+    fn the_colour_output_follows_the_active_branch() {
+        let fsh = "#version 330\n#include <minecraft:dynamictransforms.glsl>\n\
+            uniform sampler2D Sampler0;\n\
+            layout(location = 2) in vec4 vertexColor;\nlayout(location = 3) in vec2 texCoord0;\n\
+            #ifdef PER_FACE_LIGHTING\nout vec4 litColor;\n#else\nout vec4 culledColor;\n#endif\n\
+            void main() {\n    vec4 color = texture(Sampler0, texCoord0) * vertexColor;\n\
+            #ifdef PER_FACE_LIGHTING\n    litColor = color;\n#else\n    culledColor = color;\n#endif\n}\n";
+        let output = FragmentGlue {
+            prelude: "",
+            color: "hz_color",
+        };
+        for defines in [&["PER_FACE_LIGHTING"][..], &[]] {
+            translate_core_mapped(
+                VANILLA_VSH,
+                fsh,
+                defines,
+                &include,
+                &GLUE,
+                &|_| false,
+                Some(&output),
+            )
+            .unwrap_or_else(|e| panic!("{defines:?}: {e}"));
+        }
+    }
+
     #[test]
     fn includes_resolve_by_id_or_from_the_including_folder() {
         assert_eq!(
@@ -724,5 +1256,42 @@ mod tests {
             include_id("\"../include/fog.glsl\"", "minecraft:shaders/core/").as_deref(),
             Some("minecraft:shaders/include/fog.glsl")
         );
+    }
+
+    #[test]
+    fn bare_hash_null_directive_lines_are_stripped_preserving_lines() {
+        let src = "#version 330\n#\n   #  \nvoid main() {\n#\n}\n";
+        assert_eq!(
+            strip_null_directives(src),
+            "#version 330\n\n\nvoid main() {\n\n}\n"
+        );
+        let fsh = "#version 330\n#\nout vec4 fragColor;\nvoid main() {\n    #\n    fragColor = vec4(1.0);\n}\n";
+        let vsh =
+            "#version 330\nin vec3 Position;\nvoid main() { gl_Position = vec4(Position, 1.0); }\n";
+        let glue = Glue {
+            inputs: &[("Position", "vec3")],
+            prelude: "layout(location = 0) in vec3 hz_position;",
+            setup: "Position = hz_position;",
+            finish: "",
+            vertex_id: "int(gl_VertexIndex)",
+        };
+        translate_core(vsh, fsh, &[], &include, &glue).unwrap();
+    }
+
+    #[test]
+    fn compile_truncates_errors_beyond_five() {
+        let bad_lines = "#unknown\n".repeat(10);
+        let code = format!("#version 330 core\nvoid main() {{\n{bad_lines}}}\n");
+        let err = compile(
+            ShaderStage::Fragment,
+            &code,
+            &SourceMap::default(),
+            &[],
+            &Names::default(),
+            &|_| true,
+        )
+        .unwrap_err();
+        assert!(err.contains("; ... (+"), "{err}");
+        assert_eq!(err.matches("line ").count(), 5, "{err}");
     }
 }

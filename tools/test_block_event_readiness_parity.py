@@ -16,7 +16,8 @@ except ImportError:
     import lab
     import test_rust_parity as base
 
-TEST = 'level::tests::fresh_chunk_'
+# The sculk regression's tests are in level::tests.
+TEST = 'fresh_chunk_'
 
 
 def main():
@@ -83,8 +84,10 @@ def main():
                 binaries.append(Path(row['executable']))
         assert len(binaries) == 1, 'expected one actual block-behaviour test binary'
         binary_hash = lab.digest(binaries[0], 'sha256')
-        env['HORIZON_RESOURCES'] = str(args.resources.resolve())
-        result = run([binaries[0], TEST, '--nocapture'], 'native', cwd=scratch, env=env)
+        resources = str(args.resources.resolve())
+        env['HORIZON_RESOURCES'] = resources
+        env['HORIZON_TEST_RESOURCES'] = resources
+        result = run([binaries[0], TEST, '--include-ignored', '--nocapture'], 'native', cwd=scratch, env=env)
         text = result.read_text(encoding='utf-8')
         assert 'running 2 tests' in text and '2 passed; 0 failed' in text, 'regression did not execute'
         assert binary_hash == lab.digest(binaries[0], 'sha256'), 'test artifact changed'
