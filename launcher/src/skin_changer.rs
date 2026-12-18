@@ -15,6 +15,7 @@ pub(super) struct Cape {
     id: String,
     name: String,
     active: bool,
+    image: Option<Arc<RenderImage>>,
 }
 
 fn skins_dir() -> PathBuf {
@@ -118,6 +119,21 @@ fn set_current_model(url: &str, slim: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Download and decode an official Minecraft cape texture for its wardrobe card.
+fn cape_texture(url: &str) -> Option<Arc<RenderImage>> {
+    if !url.starts_with("https://textures.minecraft.net/texture/") {
+        return None;
+    }
+    let bytes = ureq::get(url).call().ok()?.into_bytes().ok()?;
+    let picture = image::load_from_memory(&bytes).ok()?.to_rgba8();
+    let (width, height) = (picture.width(), picture.height());
+    if width == 0 || height == 0 || width > 512 || height > 512 {
+        return None;
+    }
+    let pixels: Vec<[u8; 4]> = picture.pixels().map(|pixel| pixel.0).collect();
+    Some(art::bake(&pixels, width, height, 2., 1.))
+}
+
 fn load_capes() -> Result<Vec<Cape>, String> {
     let player = account::java_player()?;
     let response = ureq::get(PROFILE_URL)
@@ -128,11 +144,14 @@ fn load_capes() -> Result<Vec<Cape>, String> {
     let capes = profile.get("capes").and_then(|v| v.as_array())
         .ok_or("Minecraft did not return a list of capes.")?;
     Ok(capes.iter().filter_map(|v| {
+        let id = v.get("id")?.as_str()?.to_owned();
+        let url = v.get("url").and_then(|s| s.as_str());
         Some(Cape {
-            id: v.get("id")?.as_str()?.to_owned(),
+            id,
             name: v.get("alias").and_then(|s| s.as_str())
                 .unwrap_or("Minecraft cape").replace('_', " "),
             active: v.get("state").and_then(|s| s.as_str()) == Some("ACTIVE"),
+            image: url.and_then(cape_texture),
         })
     }).collect())
 }
@@ -652,18 +671,38 @@ impl Launcher {
         });
         for cape in self.skin_capes.clone() {
             let id = cape.id.clone();
-            let label = if cape.active {
-                format!("✓ {}", cape.name)
-            } else { cape.name };
-            let btn = button(SharedString::from(format!("cape-{}", cape.id)),
-                label, if cape.active { Kind::Primary } else { Kind::Secondary }, &t);
-            capes = capes.child(if self.skin_cape_busy {
-                disabled(btn)
+            let selected_cape = cape.active;
+            let image = cape.image.clone();
+            let name = cape.name.clone();
+            let card = div()
+                .id(SharedString::from(format!("cape-card-{}", cape.id)))
+                .w(px(150.)).h(px(142.))
+                .flex().flex_col().items_center().justify_between()
+                .gap(px(8.)).p(px(10.))
+                .rounded(px(15.))
+                .bg(gpui::rgb(if selected_cape { 0x432b43 } else { 0x302637 }))
+                .border_1()
+                .border_color(if selected_cape { t.accent } else { gpui::rgb(0x59435a).into() })
+                .hover(|s| s.bg(gpui::rgb(0x493149)).border_color(t.accent))
+                .cursor_pointer()
+                .child(div().w_full().h(px(82.)).flex().items_center().justify_center()
+                    .rounded(px(10.)).bg(gpui::rgb(0x241c2a))
+                    .child(match image {
+                        Some(texture) => img(texture).size(px(76.)).into_any_element(),
+                        None => shell::text(theme::MICRO, t.ink_soft)
+                            .child("Cape preview unavailable").into_any_element(),
+                    }))
+                .child(shell::text(theme::night::UI, t.ink)
+                    .max_w(px(128.)).truncate()
+                    .child(if selected_cape { format!("✓ {name}") } else { name }));
+            let card = if self.skin_cape_busy || selected.is_none() {
+                disabled(card)
             } else {
-                btn.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                card.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.skin_equip_cape(Some(id.clone()), cx);
                 }))
-            });
+            };
+            capes = capes.child(card);
         }
         let refresh = button("cape-refresh",
             if self.skin_cape_busy { "Syncing…" } else { "↻ Sync Capes" },
