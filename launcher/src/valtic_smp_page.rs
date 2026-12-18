@@ -99,12 +99,35 @@ fn berk_scene() -> Arc<gpui::RenderImage> {
     SCENE.with(Arc::clone)
 }
 
+
+/// Turn the latest Java launch log into a short, friendly status for the SMP launch button.
+fn smp_launch_status(last_log: Option<&String>) -> &'static str {
+    let line = last_log.map(|line| line.to_ascii_lowercase()).unwrap_or_default();
+    if line.contains("download") || line.contains("fetch") {
+        "Downloading game files…"
+    } else if line.contains("java") || line.contains("runtime") {
+        "Setting up Java…"
+    } else if line.contains("check") || line.contains("verify") || line.contains("validat") {
+        "Checking game files…"
+    } else if line.contains("extract") || line.contains("unpack") || line.contains("install") {
+        "Installing game files…"
+    } else if line.contains("asset") || line.contains("librar") {
+        "Loading game files…"
+    } else {
+        "Preparing Minecraft…"
+    }
+}
+
 impl Launcher {
     pub(super) fn valtic_smp_page(&mut self, cx: &mut Context<Self>) -> Div {
         let installed = self.instances.list.iter()
             .find(|i| horizon_launcher::valtic_smp::is_smp(i)).cloned();
-        let running = self.client.is_some() || self.starting_client.is_some();
+        // A pending start is not a running game: Java and the modpack can still be
+        // checking/downloading files while the start is pending.
+        let running = self.client.is_some();
+        let starting = self.starting_client.is_some();
         let installing = self.importing.location_busy();
+        let launch_status = starting.then(|| smp_launch_status(self.prepare_log.back()));
         let signed_in = self.accounts.selected().is_some();
         let narrow = self.window_width < 860.;
         let (status, status_colour) = match self.valtic_status.as_ref() {
@@ -121,17 +144,19 @@ impl Launcher {
                 .child(copy(12., FontWeight::SEMIBOLD, status_colour).child(status)));
 
         let label = if installing { "Installing modpack…" }
+            else if starting { launch_status.unwrap_or("Preparing Minecraft…") }
             else if running { "Game running" }
             else if installed.is_some() && !signed_in { "Sign in to play" }
             else if installed.is_some() { "Play Valtic SMP" }
             else { "Install modpack" };
+        let busy = running || starting || installing;
         let action = div().id("valtic-smp-action")
             .flex().flex_none().items_center().justify_center()
             .w_full().max_w(px(300.)).h(px(49.)).rounded(px(10.))
-            .bg(ui::color(if running || installing { 0x52635d } else { GOLD }))
-            .child(copy(15., FontWeight::BOLD, if running || installing { CREAM } else { 0x222c29 })
+            .bg(ui::color(if busy { 0x52635d } else { GOLD }))
+            .child(copy(15., FontWeight::BOLD, if busy { CREAM } else { 0x222c29 })
                 .flex_none().text_center().child(label));
-        let action = if running || installing { action }
+        let action = if busy { action }
             else if installed.is_some() && !signed_in {
                 action.cursor_pointer().hover(|d| d.bg(ui::color(0xf4ce9c)))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -165,6 +190,12 @@ impl Launcher {
             } else {
                 "One-click setup  ·  Recommended for Valtic SMP"
             }));
+        if starting {
+            introduction = introduction.child(
+                copy(12., FontWeight::NORMAL, MUTED)
+                    .child("The first launch can take a little while while Minecraft checks and downloads its files. The launcher will start the game automatically when it is ready.")
+            );
+        }
         if let Some(Err(err)) = self.importing.note.as_ref() {
             introduction = introduction.child(copy(12., FontWeight::MEDIUM, 0xffa49b).child(err.clone()));
         }
