@@ -2,6 +2,7 @@
 //! Only verified account-owned capes are offered; skin changes use Minecraft Services.
 use super::*;
 use gpui::{img, RenderImage};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -124,7 +125,9 @@ fn cape_texture(url: &str) -> Option<Arc<RenderImage>> {
     if !url.starts_with("https://textures.minecraft.net/texture/") {
         return None;
     }
-    let bytes = ureq::get(url).call().ok()?.into_bytes().ok()?;
+    let response = ureq::get(url).call().ok()?;
+    let mut bytes = Vec::new();
+    response.into_reader().take(4 * 1024 * 1024).read_to_end(&mut bytes).ok()?;
     let picture = image::load_from_memory(&bytes).ok()?.to_rgba8();
     let (width, height) = (picture.width(), picture.height());
     if width == 0 || height == 0 || width > 512 || height > 512 {
@@ -696,7 +699,7 @@ impl Launcher {
                     .max_w(px(128.)).truncate()
                     .child(if selected_cape { format!("✓ {name}") } else { name }));
             let card = if self.skin_cape_busy || selected.is_none() {
-                disabled(card)
+                card
             } else {
                 card.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.skin_equip_cape(Some(id.clone()), cx);
