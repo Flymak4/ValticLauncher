@@ -28,6 +28,7 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.session = core.LoadSession()
 	core.CleanupOldBuild()
+	go core.EnsureStartMenuShortcut()
 	go a.updateLoop()
 }
 

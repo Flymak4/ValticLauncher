@@ -4,5 +4,14 @@
   "outputfilename": "ValticLauncher",
   "frontend:install": "",
   "frontend:build": "",
-  "author": { "name": "Valtic" }
+  "author": {
+    "name": "Valtic"
+  },
+  "info": {
+    "companyName": "Valtic",
+    "productName": "Valtic Launcher",
+    "productVersion": "1.0.0",
+    "copyright": "Valtic",
+    "comments": "Minecraft launcher"
+  }
 }
