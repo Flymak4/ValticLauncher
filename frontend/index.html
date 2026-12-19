@@ -2,92 +2,85 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Valtic Launcher</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valtic</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="glow"></div>
-
-<aside id="rail">
-  <div class="logo" title="Valtic"><span></span></div>
+<header id="top">
+  <div class="mark"><i></i>VALTIC</div>
   <nav id="tabs">
-    <button data-tab="home" class="on" title="Play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><em>Play</em></button>
-    <button data-tab="versions" title="Versions"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><em>Versions</em></button>
-    <button data-tab="browse" title="Mods"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5"/></svg><em>Mods</em></button>
-    <button data-tab="wardrobe" title="Wardrobe"><svg viewBox="0 0 24 24"><path d="M9 3l-5 3 2 4 2-1v12h8V9l2 1 2-4-5-3c-.5 1.5-1.6 2.5-3 2.5S9.5 4.5 9 3z"/></svg><em>Wardrobe</em></button>
+    <button data-tab="home" class="on">Play</button>
+    <button data-tab="versions">Versions</button>
+    <button data-tab="browse">Mods</button>
+    <button data-tab="wardrobe">Skins</button>
   </nav>
-  <button id="acct" class="me" title="Account"><canvas id="acctHead" width="8" height="8"></canvas></button>
-</aside>
-
-<header id="drag">
-  <div class="crumb"><b>VALTIC</b><span id="acctName">Sign in</span></div>
-  <div class="wins">
-    <button class="win" id="wMin" title="Minimise"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
-    <button class="win" id="wMax" title="Maximise"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7"/></svg></button>
-    <button class="win x" id="wClose" title="Close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+  <div class="tr">
+    <button id="acct" class="acct"><canvas id="acctHead" width="8" height="8"></canvas><span id="acctName">Sign in</span></button>
+    <span class="sep"></span>
+    <button class="win" id="wMin" title="Minimise">&#xE921;</button>
+    <button class="win" id="wMax" title="Maximise">&#xE922;</button>
+    <button class="win x" id="wClose" title="Close">&#xE8BB;</button>
   </div>
 </header>
 
 <main>
   <section id="home" class="page on">
-    <div class="library">
-      <div class="libhead"><h3>Library</h3><span class="hint">Pick a version</span></div>
-      <div class="cards" id="cards"></div>
-    </div>
-    <div class="stage">
-      <div id="bg"><div class="layer a"></div><div class="layer b"></div></div>
-      <div class="stageshade"></div>
-      <div class="stagetext">
-        <div class="eyebrow" id="heroSub">Minecraft</div>
-        <h1 id="heroTitle">Loading…</h1>
-      </div>
-      <div class="dock">
-        <div class="dockleft">
-          <label class="toggle" title="Run with the Fabric mod loader"><input type="checkbox" id="fabric"><span></span>Fabric</label>
-          <button id="gear" class="icon" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
-          <div class="statuswrap"><div id="status" class="status">Ready</div></div>
+    <aside class="releases">
+      <div class="colhead"><span>Release</span><span>Date</span></div>
+      <div id="cards" class="rows"></div>
+    </aside>
+
+    <div class="detail">
+      <figure class="art"><div id="bg"><div class="layer a"></div><div class="layer b"></div></div><figcaption id="artCap"></figcaption></figure>
+
+      <div class="info">
+        <div class="titlerow">
+          <h1 id="heroTitle">—</h1>
+          <p class="meta" id="heroSub"></p>
         </div>
-        <button id="play" class="play">Play</button>
-        <div id="bar2" class="progress"><i></i></div>
+        <p class="notes" id="notes"></p>
+      </div>
+
+      <div class="launch">
+        <button id="play" class="play"><span id="playLabel">Play</span></button>
+        <div class="opts">
+          <label class="check"><input type="checkbox" id="fabric"><span></span>Fabric loader</label>
+          <button id="gear" class="link">Settings</button>
+        </div>
+        <div class="state">
+          <div id="status" class="status">Ready.</div>
+          <div id="bar2" class="progress"><i></i></div>
+        </div>
       </div>
     </div>
   </section>
 
   <section id="versions" class="page">
-    <div class="panel">
-      <div class="tools">
-        <h2>Versions</h2>
-        <input id="vq" placeholder="Search versions">
-        <div class="seg" id="vtype"><button data-t="release" class="on">Releases</button><button data-t="snapshot">Snapshots</button></div>
-      </div>
+    <div class="sheet">
+      <div class="sheethead"><h2>Versions</h2><input id="vq" placeholder="Filter, e.g. 1.20"></div>
+      <div class="colhead"><span>Release</span><span>Date</span><span></span></div>
       <div id="vlist" class="list"></div>
     </div>
   </section>
 
   <section id="browse" class="page">
-    <div class="panel">
-      <div class="tools">
-        <h2>Mods</h2>
-        <input id="mq" placeholder="Search Fabric mods on Modrinth">
-        <span class="hint" id="mtarget"></span>
-      </div>
-      <div id="mgrid" class="grid"></div>
+    <div class="sheet">
+      <div class="sheethead"><h2>Mods</h2><input id="mq" placeholder="Search Modrinth"><span class="hint" id="mtarget"></span></div>
+      <div id="mgrid" class="mods"></div>
     </div>
   </section>
 
   <section id="wardrobe" class="page">
-    <div class="panel wide">
+    <div class="sheet split">
       <div class="skinbox"><canvas id="skin" width="160" height="320"></canvas></div>
       <div class="skinside">
-        <div class="eyebrow">Wardrobe</div>
         <h2 id="wName">Not signed in</h2>
-        <p class="hint">Upload a PNG skin. It goes straight to your Minecraft profile.</p>
+        <p class="hint">PNG skins are uploaded straight to your Minecraft profile.</p>
         <div class="row">
-          <div class="seg" id="variant"><button data-v="classic" class="on">Classic</button><button data-v="slim">Slim</button></div>
-          <button id="upload" class="btn">Choose skin…</button>
+          <div class="seg" id="variant"><button data-v="classic" class="on">Classic arms</button><button data-v="slim">Slim arms</button></div>
+          <button id="upload" class="btn">Upload skin</button>
         </div>
-        <h3>Capes</h3>
+        <h3>Cape</h3>
         <div id="capes" class="capes"></div>
       </div>
     </div>
