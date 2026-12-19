@@ -100,23 +100,36 @@ fn berk_scene() -> Arc<gpui::RenderImage> {
 }
 
 
-/// Turn the latest Java launch log into a short, friendly status for the SMP launch button.
+/// What the launch is doing, from the latest launch log line, as the label for the SMP
+/// launch button. The launcher's log is sparse, so anything unrecognised is "Preparing".
 fn smp_launch_status(last_log: Option<&String>) -> &'static str {
     let line = last_log.map(|line| line.to_ascii_lowercase()).unwrap_or_default();
-    if line.contains("download") || line.contains("fetch") {
-        "Downloading game files…"
-    } else if line.contains("java") || line.contains("runtime") {
+    if line.contains("java") || line.contains("runtime") {
         "Setting up Java…"
+    } else if files_progress(&line).is_some() || line.contains("download") || line.contains("fetch") {
+        "Downloading game files…"
     } else if line.contains("check") || line.contains("verify") || line.contains("validat") {
         "Checking game files…"
-    } else if line.contains("extract") || line.contains("unpack") || line.contains("install") {
-        "Installing game files…"
-    } else if line.contains("asset") || line.contains("librar") {
-        "Loading game files…"
+    } else if line.contains("copying") || line.contains("extract") || line.contains("unpack")
+        || line.contains("install")
+    {
+        "Installing missing files…"
     } else {
         "Preparing Minecraft…"
     }
 }
+
+/// "12 of 340 files" in a launch log line, as how far along it is.
+fn files_progress(line: &str) -> Option<f32> {
+    let line = line.trim().strip_suffix(" files")?;
+    let (done, total) = line.split_once(" of ")?;
+    let (done, total): (f32, f32) = (done.trim().parse().ok()?, total.trim().parse().ok()?);
+    (total > 0.).then(|| (done / total).clamp(0., 1.))
+}
+
+/// How long after the game process starts the button says it is still launching, before it
+/// says the game is running (a Java game's window opens a few seconds after its process).
+pub(super) const LAUNCHING_FOR: std::time::Duration = std::time::Duration::from_secs(6);
 
 impl Launcher {
     pub(super) fn valtic_smp_page(&mut self, cx: &mut Context<Self>) -> Div {
@@ -127,7 +140,10 @@ impl Launcher {
         let running = self.client.is_some();
         let starting = self.starting_client.is_some();
         let installing = self.importing.location_busy();
-        let launch_status = starting.then(|| smp_launch_status(self.prepare_log.back()));
+        let log_line = self.prepare_log.back();
+        let launching = running && self.client_run.as_ref()
+            .is_some_and(|(_, since)| since.elapsed() < LAUNCHING_FOR);
+        let launch_status = starting.then(|| smp_launch_status(log_line));
         let signed_in = self.accounts.selected().is_some();
         let narrow = self.window_width < 860.;
         let (status, status_colour) = match self.valtic_status.as_ref() {
@@ -145,11 +161,29 @@ impl Launcher {
 
         let label = if installing { "Installing modpack…" }
             else if starting { launch_status.unwrap_or("Preparing Minecraft…") }
-            else if running { "Game running" }
+            else if launching { "Launching Minecraft…" }
+            else if running { "Game running." }
             else if installed.is_some() && !signed_in { "Sign in to play" }
             else if installed.is_some() { "Play Valtic SMP" }
             else { "Install modpack" };
         let busy = running || starting || installing;
+        // A subtle bar under the button while the launch is under way: a real fraction while
+        // files download, a sweep otherwise. It goes once the game is running.
+        let progress = (starting || launching).then(|| {
+            let track = div().relative().overflow_hidden().w_full().max_w(px(300.)).h(px(3.))
+                .rounded_full().bg(ui::color(EDGE));
+            match log_line.and_then(|l| files_progress(&l.to_ascii_lowercase())).filter(|_| starting) {
+                Some(done) => track.child(div().h_full().w(relative(done)).rounded_full()
+                    .bg(ui::color(GOLD))),
+                None => track.child(div().id("smp-launch-sweep").absolute().top_0().h_full()
+                    .w(relative(0.3)).rounded_full().bg(ui::color(GOLD))
+                    .with_animation(
+                        "smp-launch-sweep",
+                        Animation::new(Duration::from_millis(1400)).repeat(),
+                        |d, p| d.left(relative(p * 0.7)),
+                    )),
+            }
+        });
         let action = div().id("valtic-smp-action")
             .flex().flex_none().items_center().justify_center()
             .w_full().max_w(px(300.)).h(px(49.)).rounded(px(10.))
@@ -184,7 +218,7 @@ impl Launcher {
             .child(copy(16., FontWeight::MEDIUM, CREAM).child("Your dragon. Your adventure."))
             .child(copy(13., FontWeight::NORMAL, MUTED)
                 .child("Explore towering islands, tame dragons and sail the open seas with the Book of Dragons modpack."))
-            .child(div().mt(px(9.)).child(action))
+            .child(div().mt(px(9.)).flex().flex_col().gap(px(8.)).child(action).children(progress))
             .child(copy(12., FontWeight::NORMAL, MUTED).child(if installed.is_some() {
                 "Modpack installed  ·  Minecraft Java account required"
             } else {
@@ -195,6 +229,13 @@ impl Launcher {
                 copy(12., FontWeight::NORMAL, MUTED)
                     .child("The first launch can take a little while while Minecraft checks and downloads its files. The launcher will start the game automatically when it is ready.")
             );
+        }
+        // A launch that fails says so here, on the page the player pressed Play on.
+        let launch_error = self.crash.as_ref().map(|c| c.summary.clone()).filter(|m| !m.is_empty())
+            .or_else(|| self.client_error.clone());
+        if let Some(err) = launch_error.filter(|_| !starting) {
+            let err: String = err.chars().take(400).collect();
+            introduction = introduction.child(copy(12., FontWeight::MEDIUM, 0xffa49b).child(err));
         }
         if let Some(Err(err)) = self.importing.note.as_ref() {
             introduction = introduction.child(copy(12., FontWeight::MEDIUM, 0xffa49b).child(err.clone()));
@@ -242,5 +283,32 @@ impl Launcher {
             .rounded(px(11.)).bg(ui::color(PANEL))
             .child(copy(12., FontWeight::MEDIUM, MUTED).child(label))
             .child(copy(16., FontWeight::SEMIBOLD, CREAM).child(value))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(line: &str) -> &'static str {
+        smp_launch_status(Some(&line.to_string()))
+    }
+
+    #[test]
+    fn launch_status_follows_the_log() {
+        assert_eq!(smp_launch_status(None), "Preparing Minecraft…");
+        assert_eq!(status("Downloading Java 21 from Mojang"), "Setting up Java…");
+        assert_eq!(status("12 of 340 files"), "Downloading game files…");
+        assert_eq!(status("Checking game files"), "Checking game files…");
+        assert_eq!(status("Copying the sounds from your Minecraft install"), "Installing missing files…");
+        assert_eq!(status("something unrecognised"), "Preparing Minecraft…");
+    }
+
+    #[test]
+    fn files_progress_is_a_fraction() {
+        assert_eq!(files_progress("12 of 48 files"), Some(0.25));
+        assert_eq!(files_progress("48 of 48 files"), Some(1.));
+        assert_eq!(files_progress("0 of 0 files"), None);
+        assert_eq!(files_progress("Downloading Java 21 from Mojang"), None);
     }
 }

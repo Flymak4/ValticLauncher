@@ -1219,6 +1219,15 @@ impl Launcher {
                 changed = true;
             }
         }
+        // The Valtic SMP page says "Launching Minecraft…" for a few seconds after the game
+        // starts: repaint until that ends so it moves on to "Game running." by itself.
+        if self.page == Page::ValticSmp
+            && self.client_run.as_ref().is_some_and(|(_, since)| {
+                since.elapsed() < valtic_smp_page::LAUNCHING_FOR + Duration::from_secs(1)
+            })
+        {
+            changed = true;
+        }
         while let Ok(news) = self.minecraft_news_rx.try_recv() {
             if let Some(news) = news {
                 self.minecraft_news = news;
