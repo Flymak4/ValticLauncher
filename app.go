@@ -17,6 +17,7 @@ type App struct {
 	session *core.Session
 	cancel  context.CancelFunc
 	busy    bool
+	pending string // downloaded update waiting for the game to close
 }
 
 func NewApp() *App { return &App{} }
@@ -24,7 +25,51 @@ func NewApp() *App { return &App{} }
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.session = core.LoadSession()
+	core.CleanupOldBuild()
+	go a.autoUpdate()
 }
+
+// autoUpdate checks GitHub for a newer build, downloads it and restarts into it.
+// If Minecraft is running, the swap waits until the game closes.
+func (a *App) autoUpdate() {
+	u, err := core.CheckUpdate()
+	if err != nil || u == nil {
+		return
+	}
+	a.emit("update", map[string]any{"stage": "downloading", "build": u.Build})
+	p, err := core.DownloadUpdate(u)
+	if err != nil {
+		a.emit("update", map[string]any{"stage": "failed", "error": err.Error()})
+		return
+	}
+	a.mu.Lock()
+	busy := a.busy
+	a.pending = p
+	a.mu.Unlock()
+	if !busy {
+		a.installPending()
+	} else {
+		a.emit("update", map[string]any{"stage": "waiting", "build": u.Build})
+	}
+}
+
+func (a *App) installPending() {
+	a.mu.Lock()
+	p := a.pending
+	a.pending = ""
+	a.mu.Unlock()
+	if p == "" {
+		return
+	}
+	a.emit("update", map[string]any{"stage": "restarting"})
+	if err := core.ApplyUpdate(p); err != nil {
+		a.emit("update", map[string]any{"stage": "failed", "error": err.Error()})
+		return
+	}
+	runtime.Quit(a.ctx)
+}
+
+func (a *App) BuildNumber() int { return core.BuildNumber() }
 
 func (a *App) emit(event string, data any) { runtime.EventsEmit(a.ctx, event, data) }
 
@@ -108,6 +153,7 @@ func (a *App) Play(version string, fabric bool) string {
 			a.busy = false
 			a.mu.Unlock()
 			a.emit("exited", nil)
+			go a.installPending()
 		}()
 		fail := func(err error) { a.emit("error", err.Error()) }
 		ns, err := core.Refresh(s)
