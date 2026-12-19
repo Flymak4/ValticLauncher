@@ -1,0 +1,30 @@
+name: Build Valtic Launcher (Go)
+
+on:
+  push:
+    branches: [valtic-go]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      VALTIC_MSA_CLIENT_ID: ${{ vars.VALTIC_MSA_CLIENT_ID || secrets.VALTIC_MSA_CLIENT_ID || '5cc9c47c-7e6e-4012-9ef3-b73b06d73e7a' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Resolve modules
+        run: go mod tidy
+      - name: Test core
+        run: go test ./internal/...
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.9.2
+      - name: Build
+        run: wails build -platform windows/amd64 -clean -ldflags "-s -w -X valtic/internal/core.MSAClientID=$env:VALTIC_MSA_CLIENT_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ValticLauncher-windows
+          path: build/bin/ValticLauncher.exe
