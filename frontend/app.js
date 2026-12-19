@@ -34,9 +34,13 @@ const KEYART = { 'Deep Freeze': 'key-art/Minecraft_DeepFreeze_NetBlog_1170x500.j
   'Nether Update': 'key-art/nether-header.jpg' };
 const keyArt = v => { const p = KEYART[dropName(v)]; return p ? KEYART_BASE + p : ''; };
 const noteArt = v => { const n = [v, groupKey(v)].map(x => st.notes[x]).find(n => n && n.image); if (n) return n.image; const g = st.groups.find(g => g.key === groupKey(v)); return g && g.image; };
-const artFor = v => keyArt(v) || noteArt(v);
+// Official update wallpapers, downloaded at build time into art/ (see tools/fetch_art.py).
+const localKey = v => { const idx = st.art || {}; if (idx[v]) return v; const d = dropName(v);
+  const same = Object.keys(idx).find(k => groupKey(k) === groupKey(v) && dropName(k) === d); return same || (idx[groupKey(v)] && dropName(groupKey(v)) === d ? groupKey(v) : ''); };
+const localArt = (v, kind) => { const k = localKey(v); return k && (st.art[k] || []).includes(kind) ? `art/${k.replace(/\./g, '_')}-${kind}.webp` : ''; };
+const artFor = v => localArt(v, 'wide') || keyArt(v) || noteArt(v);
 // CSS background with fallback: if the key art fails to load, the screenshot underneath shows.
-const artCss = v => [keyArt(v), noteArt(v)].filter(Boolean).map(u => `url("${u}")`).join(', ');
+const artCss = (v, kind = 'wide') => [localArt(v, kind), localArt(v, 'wide'), keyArt(v), noteArt(v)].filter(Boolean).map(u => `url("${u}")`).join(', ');
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3800); }
 
@@ -103,13 +107,13 @@ function refreshHero() {
     $('#heroSub').textContent = `Minecraft ${t.inst.mc}`;
     $('#chips').innerHTML = `<span class="chip blue">${LOADERS[t.inst.loader]}</span><span class="chip">Instance</span>`;
   }
-  setBg([keyArt(v), noteArt(v)]);
+  setBg([localArt(v, 'wide'), keyArt(v), noteArt(v)]);
   if (!st.busy) $('#playLabel').textContent = 'Launch';
 }
 
-function versionCard(g, sub) {
+function versionCard(g, sub, kind) {
   const c = document.createElement('button'); c.className = 'card'; c.dataset.k = 'v:' + g.key;
-  { const css = artCss(g.latest.id); if (css) c.style.backgroundImage = css; }
+  { const css = artCss(g.latest.id, kind); if (css) c.style.backgroundImage = css; }
   const v = groupPatch(g);
   c.innerHTML = `<small>${esc(sub || dropName(v) || 'Minecraft ' + g.key)}</small><b>${esc(v)}</b>`;
   c.onclick = () => { selectVersion(g); if (!$('#home').classList.contains('on')) tab('home'); $('#home').scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -149,11 +153,11 @@ function renderInstances() {
   });
   markSelected();
 }
-function renderHomeVersions() { const w = $('#homeVersions'); w.innerHTML = ''; st.groups.forEach(g => w.append(versionCard(g, (g.list.length > 1 ? g.list.length + ' versions · ' : '') + (dropName(g.latest.id) || day(g.latest.releaseTime))))); markSelected(); }
+function renderHomeVersions() { const w = $('#homeVersions'); w.innerHTML = ''; st.groups.forEach(g => w.append(versionCard(g, (g.list.length > 1 ? g.list.length + ' versions · ' : '') + (dropName(g.latest.id) || day(g.latest.releaseTime)), 'tall'))); markSelected(); }
 function renderAll() {
   const q = $('#vq').value.trim().toLowerCase(), w = $('#allCards'); w.innerHTML = '';
   st.groups.filter(g => !q || g.list.some(v => v.id.includes(q)) || (dropName(g.latest.id) || '').toLowerCase().includes(q))
-    .forEach(g => w.append(versionCard(g, (g.list.length > 1 ? g.list.length + ' versions · ' : '') + (dropName(g.latest.id) || day(g.latest.releaseTime)))));
+    .forEach(g => w.append(versionCard(g, (g.list.length > 1 ? g.list.length + ' versions · ' : '') + (dropName(g.latest.id) || day(g.latest.releaseTime)), 'tall')));
   markSelected();
 }
 $('#vq').oninput = renderAll;
@@ -414,6 +418,7 @@ async function init() {
   rt().EventsOn('error', m => { setBusy(false); showErr(m); });
   rt().EventsOn('login', r => { closeModal(); if (r.error) toast(r.error); else applySession(r.session); });
   try { st.build = await go().BuildNumber(); } catch (e) {}
+  try { st.art = await (await fetch('art/index.json')).json(); } catch (e) { st.art = {}; }
   const b = await go().Boot(); st.settings = b.settings; st.installed = b.installed || []; applySession(b.session); setBusy(b.busy);
   if (load('loader') === 'fabric') { st.loader = 'fabric'; $$('#loader button').forEach(x => x.classList.toggle('on', x.dataset.l === 'fabric')); }
   const [m, a] = await Promise.allSettled([go().Versions(), go().Art()]);

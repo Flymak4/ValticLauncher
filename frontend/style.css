@@ -107,6 +107,9 @@ h1{font:700 clamp(48px,7vw,78px)/1 Poppins,sans-serif;letter-spacing:-.02em;text
 .allgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;align-content:start}
 .allgrid .card{height:150px}
 .allgrid .card:hover{transform:translateY(-3px)}
+.allgrid.tall{grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+.allgrid.tall .card{height:auto;aspect-ratio:2/3}
+.allgrid.tall .card b{font-size:20px}
 .allgrid .card:after{background:linear-gradient(0deg,rgba(8,10,18,.85) 0%,rgba(8,10,18,0) 65%)}
 
 /* ---------- versions / mods ---------- */
