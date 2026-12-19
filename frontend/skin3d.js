@@ -39,13 +39,15 @@ window.Skin3D = (() => {
     host.classList.add('s3-host');
     const stage = document.createElement('div'); stage.className = 's3-stage'; host.append(stage);
     let state = { skin: opts.skin, slim: !!opts.slim, cape: opts.cape || null, yaw: opts.yaw ?? -24, pitch: opts.pitch ?? -6 };
-    let parts = {}, raf = 0, t0 = performance.now();
+    let parts = {}, raf = 0, t0 = performance.now(), gen = 0, act = null, nextAct = 2500 + Math.random() * 2500, dragging = false;
 
     function build() {
-      stage.innerHTML = ''; parts = {};
-      if (!state.skin) return;
+      const my = ++gen;
+      if (!state.skin) { stage.innerHTML = ''; parts = {}; return; }
       const img = new Image();
       img.onload = () => {
+        if (my !== gen) return; // a newer skin/cape was set while this one loaded
+        stage.innerHTML = ''; parts = {};
         const tall = img.height >= 64, H = tall ? 64 : 32, s = state.skin, aw = state.slim ? 3 : 4;
         const root = document.createElement('div'); root.className = 's3-g s3-root'; stage.append(root); parts.root = root;
         const body = document.createElement('div'); body.className = 's3-g'; root.append(body); parts.body = body;
@@ -78,30 +80,61 @@ window.Skin3D = (() => {
       };
       img.src = state.skin;
     }
+    // Idle animations: gentle breathing plus a random action every few seconds.
+    const ACTS = {
+      look: { dur: 3200, f: p => ({ head: { y: Math.sin(p * Math.PI * 2) * 42, x: Math.sin(p * Math.PI * 4) * 6 } }) },
+      clap: { dur: 2600, f: p => { const o = Math.abs(Math.sin(p * Math.PI * 9)) * 14;
+        return { rArm: { x: 72, y: 30 - o, z: 0 }, lArm: { x: 72, y: -30 + o, z: 0 }, head: { x: -4 } }; } },
+      dab: { dur: 2200, f: () => ({ rArm: { x: 0, y: 0, z: 128 }, lArm: { x: 100, y: -62, z: -10 }, head: { x: -24, y: -26, z: 16 }, roll: 4 }) },
+      jump: { dur: 1100, env: 'raw', f: p => { const h = Math.sin(Math.min(1, p / .8) * Math.PI);
+        return { lift: h * 6, rArm: { x: 0, y: 0, z: 10 + h * 25 }, lArm: { x: 0, y: 0, z: -10 - h * 25 }, rLeg: { x: h * 18 }, lLeg: { x: -h * 18 } }; } },
+      wave: { dur: 2400, f: p => ({ rArm: { x: 0, y: 0, z: 150 + Math.sin(p * Math.PI * 8) * 18 }, head: { y: -10, z: 5 } }) },
+    };
+    const NAMES = Object.keys(ACTS);
+    const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const mix = (a, b, e) => a + (b - a) * e;
     function pose(t) {
       if (!parts.root) return;
       parts.root.style.transform = `rotateX(${state.pitch}deg) rotateY(${state.yaw}deg)`;
       if (opts.still) return;
       const s = Math.sin(t / 900), c = Math.cos(t / 1300);
-      parts.rArm.style.transform = `rotateZ(${3 + s * 2.5}deg) rotateX(${c * 3}deg)`;
-      parts.lArm.style.transform = `rotateZ(${-3 - s * 2.5}deg) rotateX(${-c * 3}deg)`;
-      parts.head.style.transform = `translate3d(0,${-6 * k}px,0) rotateY(${Math.sin(t / 2600) * 8}deg) rotateX(${Math.sin(t / 1900) * 3}deg)`;
-      parts.body.style.transform = `translateY(${Math.sin(t / 700) * 0.6}px)`;
-      if (parts.cape) parts.cape.style.transform = `rotateX(${-10 - (1 + s) * 3}deg)`;
+      const P = { rArm: { x: c * 3, y: 0, z: 3 + s * 2.5 }, lArm: { x: -c * 3, y: 0, z: -3 - s * 2.5 }, rLeg: { x: 0 }, lLeg: { x: 0 },
+        head: { x: Math.sin(t / 1900) * 3, y: Math.sin(t / 2600) * 8, z: 0 }, lift: 0, roll: 0 };
+      if (!act && !dragging && t > nextAct) { const n = NAMES.filter(x => !act || x !== act.name); act = { name: n[Math.floor(Math.random() * n.length)], start: t }; }
+      if (act) {
+        const A = ACTS[act.name], p = (t - act.start) / A.dur;
+        if (p >= 1) { act = null; nextAct = t + 3500 + Math.random() * 4000; }
+        else {
+          const e = A.env === 'raw' ? 1 : ss(0, .15, p) * (1 - ss(.85, 1, p)), T = A.f(p);
+          for (const k in T) {
+            if (typeof T[k] === 'number') P[k] = mix(P[k], T[k], e);
+            else for (const a in T[k]) P[k][a] = mix(P[k][a] || 0, T[k][a], e);
+          }
+        }
+      }
+      const limb = q => `rotateY(${q.y || 0}deg) rotateZ(${q.z || 0}deg) rotateX(${q.x || 0}deg)`;
+      parts.rArm.style.transform = limb(P.rArm);
+      parts.lArm.style.transform = limb(P.lArm);
+      parts.rLeg.style.transform = `rotateX(${P.rLeg.x}deg)`;
+      parts.lLeg.style.transform = `rotateX(${P.lLeg.x}deg)`;
+      parts.head.style.transform = `translate3d(0,${-6 * k}px,0) rotateY(${P.head.y}deg) rotateX(${P.head.x}deg) rotateZ(${P.head.z}deg)`;
+      parts.body.style.transform = `translateY(${Math.sin(t / 700) * 0.6 - P.lift * k}px) rotateZ(${P.roll}deg)`;
+      if (parts.cape) parts.cape.style.transform = `rotateX(${-10 - (1 + s) * 3 - P.lift * 3}deg)`;
     }
     function loop(now) { pose(now - t0); raf = requestAnimationFrame(loop); }
     if (!opts.still) raf = requestAnimationFrame(loop);
 
     if (opts.drag) {
-      let dragging = false, lx = 0, ly = 0;
+      let lx = 0, ly = 0;
       host.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; host.setPointerCapture(e.pointerId); });
       host.addEventListener('pointermove', e => { if (!dragging) return; state.yaw += (e.clientX - lx) * .6; state.pitch = Math.max(-35, Math.min(35, state.pitch - (e.clientY - ly) * .3)); lx = e.clientX; ly = e.clientY; if (opts.still) pose(0); });
       host.addEventListener('pointerup', () => dragging = false);
+      host.addEventListener('pointercancel', () => dragging = false);
     }
     build();
     return {
       set(next) { Object.assign(state, next); build(); },
-      destroy() { cancelAnimationFrame(raf); stage.remove(); },
+      destroy() { gen++; cancelAnimationFrame(raf); stage.remove(); },
     };
   }
   return { create };

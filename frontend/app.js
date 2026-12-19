@@ -15,6 +15,7 @@ const DROPS = { '26.4': 'Deep Freeze', '26.3': 'Wilderness Bound', '26.2': 'Chao
   '1.19': 'The Wild Update', '1.18': 'Caves & Cliffs: Part II', '1.17': 'Caves & Cliffs: Part I', '1.16': 'Nether Update', '1.15': 'Buzzy Bees',
   '1.14': 'Village & Pillage', '1.13': 'Update Aquatic', '1.12': 'World of Color', '1.11': 'Exploration Update', '1.10': 'Frostburn Update',
   '1.9': 'Combat Update', '1.8': 'Bountiful Update', '1.7': 'The Update that Changed the World' };
+const newerThan = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 const groupKey = id => id.split('.').slice(0, 2).join('.');
 function dropName(v) {
   if (DROPS[v]) return DROPS[v];
@@ -393,13 +394,14 @@ function editSkin(k, isNew) {
   $$('.radio').forEach(r => r.onclick = () => { d.variant = r.dataset.v; editViewer.set({ slim: d.variant === 'slim' }); sync(); });
   $$('#esCapes button').forEach(b => b.onclick = () => { d.cape = b.dataset.c; editViewer.set({ cape: capeUrl(d.cape) }); sync(); });
   $('#esTex').onclick = async () => { try { const data = await go().PickSkinFile(); if (data) { d.data = data; editViewer.set({ skin: data }); } } catch (e) { toast(String(e)); } };
-  $('#esX').onclick = $('#esCancel').onclick = closeModal;
+  const closeEdit = () => { if (editViewer) { editViewer.destroy(); editViewer = null; } closeModal(); };
+  $('#esX').onclick = $('#esCancel').onclick = closeEdit;
   $('#esSave').onclick = async () => {
     const btn = $('#esSave'); btn.disabled = true; btn.lastChild.textContent = 'Saving…';
     try {
       const saved = await go().SaveSkin(d.id, $('#esN').value.trim(), d.variant, d.data);
       if (st.session) await go().ApplySkin(saved.id, d.data, d.variant, d.cape);
-      closeModal(); toast(st.session ? 'Skin saved and applied' : 'Skin saved. Sign in to apply it.'); openWardrobe();
+      closeEdit(); toast(st.session ? 'Skin saved and applied' : 'Skin saved. Sign in to apply it.'); openWardrobe();
     } catch (e) { toast(String(e)); btn.disabled = false; btn.lastChild.textContent = 'Save skin'; }
   };
 }
@@ -423,7 +425,7 @@ async function init() {
   if (load('loader') === 'fabric') { st.loader = 'fabric'; $$('#loader button').forEach(x => x.classList.toggle('on', x.dataset.l === 'fabric')); }
   const [m, a] = await Promise.allSettled([go().Versions(), go().Art()]);
   if (a.status === 'fulfilled') (a.value || []).forEach(e => { if (e.version && !st.notes[e.version]) st.notes[e.version] = e; });
-  if (m.status === 'fulfilled') { st.releases = m.value.versions.filter(v => v.type === 'release').sort((x, y) => (y.releaseTime || '').localeCompare(x.releaseTime || '')); st.groups = buildGroups(st.releases); }
+  if (m.status === 'fulfilled') { st.releases = m.value.versions.filter(v => v.type === 'release' && newerThan(v.id, '1.8.8')).sort((x, y) => (y.releaseTime || '').localeCompare(x.releaseTime || '')); st.groups = buildGroups(st.releases); }
   await loadInstances();
   renderHomeVersions();
   const want = load('target') || '';
