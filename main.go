@@ -1,0 +1,35 @@
+package main
+
+import (
+	"embed"
+	"io/fs"
+
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
+)
+
+//go:embed all:frontend
+var assets embed.FS
+
+func main() {
+	ui, _ := fs.Sub(assets, "frontend")
+	app := NewApp()
+	err := wails.Run(&options.App{
+		Title:            "Valtic Launcher",
+		Width:            1200,
+		Height:           780,
+		MinWidth:         980,
+		MinHeight:        640,
+		Frameless:        true,
+		BackgroundColour: &options.RGBA{R: 12, G: 8, B: 22, A: 255},
+		AssetServer:      &assetserver.Options{Assets: ui},
+		OnStartup:        app.startup,
+		Bind:             []interface{}{app},
+		Windows:          &windows.Options{WebviewIsTransparent: false, DisableWindowIcon: false},
+	})
+	if err != nil {
+		panic(err)
+	}
+}

@@ -1,0 +1,184 @@
+package main
+
+import (
+	"context"
+	"os/exec"
+	"sync"
+
+	"valtic/internal/core"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// App is the object the UI talks to.
+type App struct {
+	ctx     context.Context
+	mu      sync.Mutex
+	session *core.Session
+	cancel  context.CancelFunc
+	busy    bool
+}
+
+func NewApp() *App { return &App{} }
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	a.session = core.LoadSession()
+}
+
+func (a *App) emit(event string, data any) { runtime.EventsEmit(a.ctx, event, data) }
+
+type Boot struct {
+	Session   *core.Session `json:"session"`
+	Settings  core.Settings `json:"settings"`
+	Installed []string      `json:"installed"`
+	Busy      bool          `json:"busy"`
+}
+
+func (a *App) Boot() Boot {
+	return Boot{Session: a.safe(), Settings: core.LoadSettings(), Installed: core.InstalledProfiles(), Busy: a.busy}
+}
+
+// safe hides tokens from the UI.
+func (a *App) safe() *core.Session {
+	if a.session == nil {
+		return nil
+	}
+	s := *a.session
+	s.Token, s.Refresh = "", ""
+	return &s
+}
+
+func (a *App) Versions() (*core.Manifest, error) { return core.FetchManifest() }
+func (a *App) Art() ([]core.Art2, error)         { return core.PatchNoteArt() }
+
+func (a *App) SaveSettings(s core.Settings) { core.SaveSettings(s) }
+
+// StartLogin returns the code to show; the result arrives as a "login" event.
+func (a *App) StartLogin() (*core.DeviceCode, error) {
+	d, err := core.StartDeviceLogin()
+	if err != nil {
+		return nil, err
+	}
+	go func() {
+		s, err := core.FinishDeviceLogin(a.ctx, d)
+		if err != nil {
+			a.emit("login", map[string]any{"error": err.Error()})
+			return
+		}
+		a.mu.Lock()
+		a.session = s
+		a.mu.Unlock()
+		a.emit("login", map[string]any{"session": a.safe()})
+	}()
+	return d, nil
+}
+
+func (a *App) OpenURL(u string) { runtime.BrowserOpenURL(a.ctx, u) }
+
+func (a *App) SignOut() {
+	a.mu.Lock()
+	a.session = nil
+	a.mu.Unlock()
+	core.SaveSession(nil)
+}
+
+// Play installs (if needed) and starts a version. fabric adds the Fabric loader.
+func (a *App) Play(version string, fabric bool) string {
+	a.mu.Lock()
+	if a.busy {
+		a.mu.Unlock()
+		return "Minecraft is already starting or running."
+	}
+	if a.session == nil {
+		a.mu.Unlock()
+		return "Sign in with Microsoft first."
+	}
+	a.busy = true
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.cancel = cancel
+	s := a.session
+	a.mu.Unlock()
+	a.emit("progress", map[string]any{"stage": "Preparing Minecraft…", "done": 0, "total": 0})
+	go func() {
+		defer func() {
+			cancel()
+			a.mu.Lock()
+			a.busy = false
+			a.mu.Unlock()
+			a.emit("exited", nil)
+		}()
+		fail := func(err error) { a.emit("error", err.Error()) }
+		ns, err := core.Refresh(s)
+		if err != nil {
+			fail(err)
+			return
+		}
+		a.mu.Lock()
+		a.session = ns
+		a.mu.Unlock()
+		id := version
+		if fabric {
+			if id, err = core.InstallFabric(version); err != nil {
+				fail(err)
+				return
+			}
+		}
+		if err := core.Launch(ctx, id, ns, core.LoadSettings(), a.emit); err != nil && ctx.Err() == nil {
+			fail(err)
+		}
+	}()
+	return ""
+}
+
+func (a *App) Stop() {
+	if a.cancel != nil {
+		a.cancel()
+	}
+}
+
+func (a *App) SearchMods(q, mc string) ([]core.ModHit, error) { return core.SearchMods(q, mc) }
+
+func (a *App) InstallMod(id, profile string) (string, error) { return core.InstallMod(id, profile) }
+
+func (a *App) PickSkin(variant string) (string, error) {
+	if a.session == nil {
+		return "Sign in first.", nil
+	}
+	p, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:   "Choose a skin (PNG)",
+		Filters: []runtime.FileFilter{{DisplayName: "PNG image", Pattern: "*.png"}},
+	})
+	if err != nil || p == "" {
+		return "", err
+	}
+	ns, err := core.Refresh(a.session)
+	if err != nil {
+		return "", err
+	}
+	if err := ns.SetSkin(p, variant); err != nil {
+		return "", err
+	}
+	a.session = ns
+	core.SaveSession(ns)
+	a.emit("login", map[string]any{"session": a.safe()})
+	return "", nil
+}
+
+func (a *App) SetCape(id string) error {
+	ns, err := core.Refresh(a.session)
+	if err != nil {
+		return err
+	}
+	if err := ns.SetCape(id); err != nil {
+		return err
+	}
+	a.session = ns
+	core.SaveSession(ns)
+	a.emit("login", map[string]any{"session": a.safe()})
+	return nil
+}
+
+func (a *App) OpenGameFolder(profile string) {
+	_ = exec.Command("explorer", core.GameDir(profile)).Start()
+}
