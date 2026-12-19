@@ -309,3 +309,54 @@ input[type=range]{accent-color:var(--blue)}
 #friends .frchat{display:none}
 #friends.chatting .frlist{display:none}
 #friends.chatting .frchat{display:flex}
+/* ---- friends stage 2: tabs, groups, calls ---- */
+.frtabs{display:flex;gap:4px;margin:4px 12px 0;padding:3px;background:rgba(255,255,255,.04);border-radius:10px}
+.frtabs button{flex:1;padding:7px;border-radius:8px;font-size:13px;font-weight:600;color:var(--dim);position:relative}
+.frtabs button.on{background:rgba(255,255,255,.09);color:var(--ink)}
+.frtabs em{font-style:normal;margin-left:6px;background:#e5484d;color:#fff;font-size:10px;border-radius:7px;padding:1px 5px}
+.fradd[hidden]{display:none}
+.newg{flex:1;padding:9px;border-radius:10px;border:1px dashed rgba(255,255,255,.18);color:var(--dim);font-weight:600;font-size:13px}
+.newg:hover{border-color:var(--blue);color:var(--ink)}
+.fb.ic{display:grid;place-items:center;width:30px;height:28px;padding:0}
+.fb.ic svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.frow .fb+.fb{margin-left:4px}
+.gh{display:grid;grid-template-columns:1fr 1fr;gap:2px;width:36px;height:36px;flex:none}
+.gh img{width:17px;height:17px;border-radius:4px;image-rendering:pixelated}
+.gh.sm{width:36px;height:36px}
+.msg small{display:block;font-size:11px;color:var(--faint);margin:0 4px 2px}
+.frchead .fb{margin-left:4px}.frchead .fb.ic:first-of-type{margin-left:auto}
+.frchead #frRm{margin-left:4px}
+.frpick{position:absolute;inset:0;background:rgba(8,10,16,.7);display:grid;place-items:center;z-index:5;padding:16px}
+.frpickbox{width:100%;background:#171b28;border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:100%}
+.frpickbox h3{font-size:15px}
+.frpickbox>input{background:#0c0f18;border:1px solid var(--line);border-radius:10px;padding:9px 11px;color:var(--ink);font-size:13px;outline:none}
+.pklist{overflow:auto;display:flex;flex-direction:column;gap:2px;max-height:320px}
+.pklist label{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:13px}
+.pklist label:hover{background:rgba(255,255,255,.05)}
+.pklist img{width:26px;height:26px;border-radius:6px;image-rendering:pixelated}
+.pklist input{accent-color:var(--blue)}
+.pkbtns{display:flex;justify-content:flex-end;gap:6px}
+#callBar,#ringBox{position:fixed;left:18px;bottom:18px;z-index:45;background:rgba(17,20,30,.96);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);padding:12px;display:none}
+#callBar.on{display:flex;flex-direction:column;gap:10px;width:260px}
+.cbtop b{display:block;font-size:14px}.cbtop span{font-size:12px;color:#3fcf6e}
+.cbppl{display:flex;flex-wrap:wrap;gap:8px}
+.cbp{width:38px;height:38px;border-radius:10px;padding:2px;box-shadow:0 0 0 2px transparent;transition:box-shadow .12s}
+.cbp img{width:100%;height:100%;border-radius:8px;image-rendering:pixelated;display:block}
+.cbp.talk{box-shadow:0 0 0 2px #3fcf6e}
+.cbp.conn{opacity:.45}
+.cbbtns{display:flex;gap:8px}
+.cbb{width:40px;height:36px;border-radius:10px;background:rgba(255,255,255,.08);display:grid;place-items:center;color:var(--ink)}
+.cbb:hover{background:rgba(255,255,255,.14)}
+.cbb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cbb.off{background:rgba(229,72,77,.2);color:#ff8f93}
+.cbb.end{background:#e5484d;color:#fff;margin-left:auto}.cbb.end:hover{background:#f05a5f}
+.cbb.yes{background:#2fb35f;color:#fff}.cbb.yes:hover{background:#3fcf6e}
+#ringBox.on{display:flex;align-items:center;gap:10px;width:320px;animation:ringin .3s cubic-bezier(.2,.8,.2,1)}
+#ringBox img{width:40px;height:40px;border-radius:10px;image-rendering:pixelated}
+#ringBox div{flex:1;min-width:0}#ringBox b{display:block;font-size:14px}#ringBox span{font-size:12px;color:var(--dim)}
+#ringBox .cbb.end{margin-left:0}
+#callBar.on~#ringBox.on,#ringBox.on{bottom:18px}
+#callBar.on+#ringBox.on{bottom:190px}
+@keyframes ringin{from{transform:translateY(20px);opacity:0}}
+.fradd button.newg{background:none;color:var(--dim);padding:9px;border:1px dashed rgba(255,255,255,.18)}
+.fradd button.newg:hover{border-color:var(--blue);color:var(--ink)}
