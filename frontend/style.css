@@ -79,6 +79,9 @@ h1{font:700 clamp(48px,7vw,78px)/1 Poppins,sans-serif;letter-spacing:-.02em;text
 .card{height:122px;border-radius:14px;position:relative;overflow:hidden;background:#1a1f2e center/cover no-repeat;border:2px solid rgba(255,255,255,.07);text-align:left;transition:transform .2s ease,border-color .15s;flex:none}
 .cards .card:hover{transform:translateX(-4px)}
 .card.sel{border-color:var(--blue2)}
+.card{isolation:isolate}
+.card .art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none}
+.card b,.card small{text-shadow:0 1px 3px rgba(0,0,0,.55)}
 .card:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,10,18,.8) 0%,rgba(8,10,18,.2) 60%,rgba(8,10,18,0) 100%)}
 .card b{position:absolute;left:18px;bottom:14px;right:14px;z-index:1;font:600 24px/1.1 Poppins,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card small{position:absolute;left:18px;bottom:46px;right:14px;z-index:1;color:#c3c7d6;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

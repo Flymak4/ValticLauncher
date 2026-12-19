@@ -41,7 +41,16 @@ const localKey = v => { const idx = st.art || {}; if (idx[v]) return v; const d 
 const localArt = (v, kind) => { const k = localKey(v); return k && (st.art[k] || []).includes(kind) ? `art/${k.replace(/\./g, '_')}-${kind}.webp` : ''; };
 const artFor = v => localArt(v, 'wide') || keyArt(v) || noteArt(v);
 // CSS background with fallback: if the key art fails to load, the screenshot underneath shows.
-const artCss = (v, kind = 'wide') => [localArt(v, kind), localArt(v, 'wide'), keyArt(v), noteArt(v)].filter(Boolean).map(u => `url("${u}")`).join(', ');
+// One <img> per card (bundled art first; web art only if none is bundled),
+// trying the next source only if one fails. Stacking several big backgrounds on every card
+// ran the WebView out of graphics memory, which blanked lower cards and their text.
+const artList = (v, kind = 'wide') => { const l = localArt(v, kind) || localArt(v, 'wide'); return l ? [l] : [keyArt(v), noteArt(v)].filter(Boolean); };
+function setArt(card, list) {
+  if (!list.length) return;
+  const img = document.createElement('img'); img.className = 'art'; img.alt = ''; img.draggable = false;
+  let i = 0; img.onerror = () => { if (++i < list.length) img.src = list[i]; else img.remove(); };
+  img.src = list[0]; card.prepend(img);
+}
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3800); }
 
@@ -114,17 +123,17 @@ function refreshHero() {
 
 function versionCard(g, sub, kind) {
   const c = document.createElement('button'); c.className = 'card'; c.dataset.k = 'v:' + g.key;
-  { const css = artCss(g.latest.id, kind); if (css) c.style.backgroundImage = css; }
   const v = groupPatch(g);
   c.innerHTML = `<small>${esc(sub || dropName(v) || 'Minecraft ' + g.key)}</small><b>${esc(v)}</b>`;
+  setArt(c, artList(g.latest.id, kind));
   c.onclick = () => { selectVersion(g); if (!$('#home').classList.contains('on')) tab('home'); $('#home').scrollTo({ top: 0, behavior: 'smooth' }); };
   c.ondblclick = () => { selectVersion(g); $('#play').click(); };
   return c;
 }
 function instanceCard(in_) {
   const c = document.createElement('button'); c.className = 'card'; c.dataset.k = 'i:' + in_.id;
-  const css = artCss(in_.mc); if (css) c.style.backgroundImage = css;
   c.innerHTML = `${iconTile(in_, 'ico')}<small>${esc(LOADERS[in_.loader])} · ${esc(in_.mc)}</small><b>${esc(in_.name)}</b>`;
+  setArt(c, artList(in_.mc));
   c.onclick = () => selectInstance(in_);
   c.ondblclick = () => { selectInstance(in_); $('#play').click(); };
   return c;
