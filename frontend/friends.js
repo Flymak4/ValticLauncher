@@ -51,6 +51,7 @@ function render() {
   $('#frNewGroup').hidden = F.tab !== 'groups';
   if (!s) { $('#frList').innerHTML = '<p class="frempty">Connecting…</p>'; return; }
   $('#frMe').innerHTML = s.me ? `<img src="${head(s.me.mc_uuid)}"><div><b>${esc(s.me.name)}</b><span>${esc(CALL.room ? 'In a call' : s.me.activity || 'Online')}</span></div>` : '';
+  $('#frHint').textContent = F.hotkey ? (document.body.classList.contains('overlay') ? 'Ctrl+Shift+F or Esc to go back to the game' : 'Tip: press Ctrl+Shift+F in-game to open this') : '';
   if (F.tab === 'groups') return renderGroups();
   const sec = (title, items) => items.length ? `<h4>${title} <i>${items.length}</i></h4>` + items.map(row).join('') : '';
   const on = fr.filter(f => f.status === 'accepted' && f.online), off = fr.filter(f => f.status === 'accepted' && !f.online);
@@ -339,6 +340,7 @@ const CALL = {
 
   draw() {
     const bar = $('#callBar');
+    document.body.classList.toggle('incall', !!this.room);
     if (!this.room) { bar.classList.remove('on'); render(); return; }
     const people = [{ id: 'me', uuid: F.state && F.state.me ? F.state.me.mc_uuid : '', name: 'You' },
       ...[...this.peers.keys()].map(id => ({ id, uuid: uuidOf(id), name: nameOf(id), st: this.peers.get(id).pc.connectionState }))];
@@ -381,10 +383,8 @@ const CALL = {
   },
 };
 
-async function pollSignals() {
-  if (!F.state) return;
-  let list; try { list = await go().PollSignals() || []; } catch (e) { return; }
-  for (const s of list) { try { await CALL.onSignal(s); } catch (e) { console.log('signal', e); } }
+async function onSignals(list) {
+  for (const s of list || []) { try { await CALL.onSignal(s); } catch (e) { console.log('signal', e); } }
 }
 
 function toggle(open) {
@@ -411,6 +411,7 @@ function build() {
       <form class="fradd" id="frAdd"><input id="frName" placeholder="Add friend by Minecraft name" maxlength="16" autocomplete="off"><button>Add</button></form>
       <div class="fradd" id="frNewGroup" hidden><button class="newg" id="frNewGroupBtn">+ New group</button></div>
       <div class="frscroll" id="frList"></div>
+      <div class="frhint" id="frHint"></div>
     </div>
     <div class="frchat"><div class="frchead" id="frChatHead"></div><div class="frmsgs" id="frMsgs"></div>
       <form class="frsend" id="frSend"><input id="frInput" placeholder="Message" maxlength="1000" autocomplete="off"><button>Send</button></form></div>`;
@@ -419,7 +420,7 @@ function build() {
   const ring = document.createElement('div'); ring.id = 'ringBox'; document.body.append(ring);
   bar.onclick = e => { const c = e.target.closest('[data-c]'); if (!c) return; ({ mute: () => CALL.toggleMute(), deaf: () => CALL.toggleDeaf(), hang: () => CALL.hangup() })[c.dataset.c](); };
   ring.onclick = e => { const r = e.target.closest('[data-r]'); if (r) r.dataset.r === 'yes' ? CALL.accept() : CALL.decline(); };
-  $('#frClose').onclick = () => toggle(false);
+  $('#frClose').onclick = () => document.body.classList.contains('overlay') ? go().ToggleOverlay() : toggle(false);
   $('#frTabs').onclick = e => { const t = e.target.closest('[data-tab]'); if (t) { F.tab = t.dataset.tab; render(); } };
   $('#frAdd').onsubmit = async e => {
     e.preventDefault();
@@ -439,11 +440,18 @@ function build() {
     const r = btn.closest('.frow');
     if (r.dataset.g) actGroup(r.dataset.g, btn.dataset.a); else act(r.dataset.id, btn.dataset.a);
   };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && F.open && !document.querySelector('.frpick')) toggle(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && F.open && !document.querySelector('.frpick')) { if (document.body.classList.contains('overlay')) go().ToggleOverlay(); else toggle(false); } });
   window.addEventListener('beforeunload', () => CALL.hangup());
   refresh();
   F.timer = setInterval(refresh, 15000);
-  setInterval(pollSignals, 1500);
+  const rt = window.runtime;
+  rt.EventsOn('signals', onSignals);
+  rt.EventsOn('friends-update', () => { refresh(); if (F.chat) pull(); });
+  rt.EventsOn('overlay', on => {
+    document.body.classList.toggle('overlay', on);
+    if (on) { F.open = false; toggle(true); }
+  });
+  go().HotkeyReady().then(ok => { F.hotkey = ok; render(); }).catch(() => {});
 }
 
 window.addEventListener('DOMContentLoaded', () => setTimeout(() => window.go && build(), 600));

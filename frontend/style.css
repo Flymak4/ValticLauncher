@@ -360,3 +360,14 @@ input[type=range]{accent-color:var(--blue)}
 @keyframes ringin{from{transform:translateY(20px);opacity:0}}
 .fradd button.newg{background:none;color:var(--dim);padding:9px;border:1px dashed rgba(255,255,255,.18)}
 .fradd button.newg:hover{border-color:var(--blue);color:var(--ink)}
+/* ---- in-game overlay mode (Ctrl+Shift+F) ---- */
+.frhint{font-size:11px;color:var(--faint);text-align:center;padding:6px 10px 10px}
+.frhint:empty{display:none}
+body.overlay #top,body.overlay main,body.overlay #bg,body.overlay #shade,body.overlay #toast{display:none}
+body.overlay{background:#11141e}
+body.overlay #friends{top:0;right:0;bottom:0;left:0;width:auto;border-radius:12px;transform:none;opacity:1;pointer-events:auto;border:1px solid rgba(255,255,255,.12)}
+body.overlay .frtop{--wails-draggable:drag;cursor:move}
+body.overlay .frtop button{--wails-draggable:no-drag}
+body.overlay #callBar.on{left:8px;right:8px;bottom:8px;width:auto}
+body.overlay.incall #friends{bottom:170px}
+body.overlay #ringBox.on{left:8px;right:8px;width:auto;top:8px;bottom:auto}
