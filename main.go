@@ -17,13 +17,13 @@ func main() {
 	ui, _ := fs.Sub(assets, "frontend")
 	app := NewApp()
 	err := wails.Run(&options.App{
-		Title:            "Valtic Launcher",
+		Title:            "Ember",
 		Width:            1200,
 		Height:           780,
 		MinWidth:         980,
 		MinHeight:        640,
 		Frameless:        true,
-		BackgroundColour: &options.RGBA{R: 12, G: 8, B: 22, A: 255},
+		BackgroundColour: &options.RGBA{R: 19, G: 20, B: 24, A: 255},
 		AssetServer:      &assetserver.Options{Assets: ui},
 		OnStartup:        app.startup,
 		Bind:             []interface{}{app},

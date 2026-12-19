@@ -4,6 +4,7 @@ import (
 	"context"
 	"os/exec"
 	"sync"
+	"time"
 
 	"valtic/internal/core"
 
@@ -26,31 +27,66 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.session = core.LoadSession()
 	core.CleanupOldBuild()
-	go a.autoUpdate()
+	go a.updateLoop()
+}
+
+// updateLoop installs an update found at startup straight away (so a new
+// launch is always current). Updates found while Ember is open are only
+// downloaded; the UI shows an "Update now" button for them.
+func (a *App) updateLoop() {
+	a.autoUpdate(true)
+	for {
+		time.Sleep(20 * time.Minute)
+		a.mu.Lock()
+		have := a.pending != ""
+		a.mu.Unlock()
+		if !have {
+			a.autoUpdate(false)
+		}
+	}
+}
+
+// InstallUpdate is the "Update now" button.
+func (a *App) InstallUpdate() string {
+	a.mu.Lock()
+	busy, have := a.busy, a.pending != ""
+	a.mu.Unlock()
+	if !have {
+		return "No update is ready yet."
+	}
+	if busy {
+		return "Close Minecraft first. The update installs when the game closes."
+	}
+	go a.installPending()
+	return ""
 }
 
 // autoUpdate checks GitHub for a newer build, downloads it and restarts into it.
 // If Minecraft is running, the swap waits until the game closes.
-func (a *App) autoUpdate() {
+func (a *App) autoUpdate(atStartup bool) {
 	u, err := core.CheckUpdate()
 	if err != nil || u == nil {
 		return
 	}
-	a.emit("update", map[string]any{"stage": "downloading", "build": u.Build})
+	if atStartup {
+		a.emit("update", map[string]any{"stage": "downloading", "build": u.Build})
+	}
 	p, err := core.DownloadUpdate(u)
 	if err != nil {
-		a.emit("update", map[string]any{"stage": "failed", "error": err.Error()})
+		if atStartup {
+			a.emit("update", map[string]any{"stage": "failed", "error": err.Error()})
+		}
 		return
 	}
 	a.mu.Lock()
 	busy := a.busy
 	a.pending = p
 	a.mu.Unlock()
-	if !busy {
+	if atStartup && !busy {
 		a.installPending()
-	} else {
-		a.emit("update", map[string]any{"stage": "waiting", "build": u.Build})
+		return
 	}
+	a.emit("update", map[string]any{"stage": "ready", "build": u.Build})
 }
 
 func (a *App) installPending() {
@@ -153,7 +189,6 @@ func (a *App) Play(version string, fabric bool) string {
 			a.busy = false
 			a.mu.Unlock()
 			a.emit("exited", nil)
-			go a.installPending()
 		}()
 		fail := func(err error) { a.emit("error", err.Error()) }
 		ns, err := core.Refresh(s)
