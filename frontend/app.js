@@ -453,6 +453,8 @@ async function init() {
   rt().EventsOn('error', m => { setBusy(false); showErr(m); });
   rt().EventsOn('login', r => { closeModal(); if (r.error) toast(r.error); else applySession(r.session); });
   try { st.build = await go().BuildNumber(); } catch (e) {}
+  const showPending = async () => { try { const n = await go().PendingUpdate(); if (n) { ub.hidden = false; ub.title = `Build ${n} is ready`; } } catch (e) {} };
+  showPending(); setInterval(showPending, 60000);
   try { st.art = await (await fetch('art/index.json')).json(); } catch (e) { st.art = {}; }
   const b = await go().Boot(); st.settings = b.settings; st.installed = b.installed || []; applySession(b.session); setBusy(b.busy);
   if (load('loader') === 'fabric') { st.loader = 'fabric'; $$('#loader button').forEach(x => x.classList.toggle('on', x.dataset.l === 'fabric')); }
