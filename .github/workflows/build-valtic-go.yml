@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -30,8 +33,13 @@ jobs:
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.9.2
       - name: Build
-        run: wails build -platform windows/amd64 -clean -ldflags "-s -w -X valtic/internal/core.MSAClientID=$env:VALTIC_MSA_CLIENT_ID"
+        run: wails build -platform windows/amd64 -clean -ldflags "-s -w -X valtic/internal/core.MSAClientID=$env:VALTIC_MSA_CLIENT_ID -X valtic/internal/core.Build=${{ github.run_number }}"
       - uses: actions/upload-artifact@v4
         with:
           name: ValticLauncher-windows
           path: build/bin/ValticLauncher.exe
+      - name: Publish release (used by auto-update)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${{ github.run_number }}" build/bin/ValticLauncher.exe --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Valtic Launcher build ${{ github.run_number }}" --notes "Automatic build from ${{ github.ref_name }}." --latest=false
