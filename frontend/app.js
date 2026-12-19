@@ -133,7 +133,7 @@ $('#acct').onclick = () => {
 };
 $('#gear').onclick = () => {
   const mb = st.settings.memoryMB || 4096;
-  modal(`<h2>Settings</h2><p>Memory: <b id="mbv">${(mb / 1024).toFixed(1)} GB</b></p><input class="slider" id="mb" type="range" min="1024" max="16384" step="512" value="${mb}"><div class="row"><button class="btn" id="mFolder">Open game folder</button><button class="btn sel" id="mSave">Save</button></div>`);
+  modal(`<h2>Settings</h2><p>Memory: <b id="mbv">${(mb / 1024).toFixed(1)} GB</b></p><input class="slider" id="mb" type="range" min="1024" max="16384" step="512" value="${mb}"><p class="hint">Launcher build ${st.build || 'dev'} · updates install automatically</p><div class="row"><button class="btn" id="mFolder">Open game folder</button><button class="btn sel" id="mSave">Save</button></div>`);
   $('#mb').oninput = e => $('#mbv').textContent = (e.target.value / 1024).toFixed(1) + ' GB';
   $('#mFolder').onclick = () => go().OpenGameFolder(st.sel);
   $('#mSave').onclick = async () => { st.settings.memoryMB = +$('#mb').value; await go().SaveSettings(st.settings); closeModal(); };
@@ -167,11 +167,18 @@ $('#upload').onclick = async () => {
 };
 
 async function init() {
+  rt().EventsOn('update', u => {
+    if (u.stage === 'downloading') toast(`Downloading launcher update (build ${u.build})…`);
+    if (u.stage === 'waiting') toast(`Update ready. It installs when Minecraft closes.`);
+    if (u.stage === 'restarting') toast('Installing update, restarting…');
+    if (u.stage === 'failed') toast('Update failed: ' + u.error);
+  });
   rt().EventsOn('progress', setProgress);
   rt().EventsOn('running', () => { $('#bar2').classList.remove('on'); $('#status').textContent = 'Minecraft is running.'; });
   rt().EventsOn('exited', () => { setBusy(false); $('#bar2').classList.remove('on'); if (!$('#status').classList.contains('err')) $('#status').textContent = 'Ready.'; });
   rt().EventsOn('error', m => { setBusy(false); showErr(m); });
   rt().EventsOn('login', r => { closeModal(); if (r.error) toast(r.error); else applySession(r.session); });
+  try { st.build = await go().BuildNumber(); } catch (e) {}
   const b = await go().Boot(); st.settings = b.settings; st.installed = b.installed || []; applySession(b.session); setBusy(b.busy);
   const [m, a, n] = await Promise.allSettled([go().Versions(), go().Art(), go().News()]);
   if (m.status === 'fulfilled') st.releases = m.value.versions.filter(v => v.type === 'release').sort((x, y) => (y.releaseTime || '').localeCompare(x.releaseTime || ''));
