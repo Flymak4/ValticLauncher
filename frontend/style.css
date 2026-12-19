@@ -304,3 +304,8 @@ input[type=range]{accent-color:var(--blue)}
 #friends,#friends *{box-sizing:border-box}
 #friends .frlist,#friends .frchat{width:100%;min-width:0}
 .frow,.frme,.frchead{min-width:0}
+/* chat view: swap panes instead of sliding (fixes offset) */
+#friends .frlist,#friends .frchat{transform:none!important;transition:none;flex:1 1 auto}
+#friends .frchat{display:none}
+#friends.chatting .frlist{display:none}
+#friends.chatting .frchat{display:flex}
