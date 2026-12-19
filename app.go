@@ -15,12 +15,13 @@ import (
 
 // App is the object the UI talks to.
 type App struct {
-	ctx     context.Context
-	mu      sync.Mutex
-	session *core.Session
-	cancel  context.CancelFunc
-	busy    bool
-	pending string // downloaded update waiting for the game to close
+	ctx          context.Context
+	mu           sync.Mutex
+	session      *core.Session
+	cancel       context.CancelFunc
+	busy         bool
+	pending      string // downloaded update waiting for the game to close
+	pendingBuild int
 }
 
 func NewApp() *App { return &App{} }
@@ -40,14 +41,19 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) updateLoop() {
 	a.autoUpdate(true)
 	for {
-		time.Sleep(20 * time.Minute)
-		a.mu.Lock()
-		have := a.pending != ""
-		a.mu.Unlock()
-		if !have {
-			a.autoUpdate(false)
-		}
+		time.Sleep(3 * time.Minute)
+		a.autoUpdate(false)
 	}
+}
+
+// PendingUpdate lets the UI show the button if it missed the event.
+func (a *App) PendingUpdate() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.pending == "" {
+		return 0
+	}
+	return a.pendingBuild
 }
 
 // InstallUpdate is the "Update now" button.
@@ -72,6 +78,12 @@ func (a *App) autoUpdate(atStartup bool) {
 	if err != nil || u == nil {
 		return
 	}
+	a.mu.Lock()
+	already := a.pending != "" && a.pendingBuild >= u.Build
+	a.mu.Unlock()
+	if already {
+		return
+	}
 	if atStartup {
 		a.emit("update", map[string]any{"stage": "downloading", "build": u.Build})
 	}
@@ -85,6 +97,7 @@ func (a *App) autoUpdate(atStartup bool) {
 	a.mu.Lock()
 	busy := a.busy
 	a.pending = p
+	a.pendingBuild = u.Build
 	a.mu.Unlock()
 	if atStartup && !busy {
 		a.installPending()
