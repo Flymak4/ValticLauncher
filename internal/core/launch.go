@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // Settings the player can change.
@@ -94,6 +95,7 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 		"classpath_separator": ";", "user_properties": "{}", "game_assets": filepath.Join(assetsDir(), "virtual", "legacy"),
 	}
 	args := BuildArgs(v, vars, jar, st.MemoryMB, st.JavaArgs)
+	args = append(args, takeJoin()...)
 	emit.send("progress", map[string]any{"stage": "Launching Minecraft…", "done": 0, "total": 0})
 	cmd := exec.CommandContext(ctx, java, args...)
 	cmd.Dir = dir
@@ -114,11 +116,40 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 			tail = tail[1:]
 		}
 		emit.send("log", line)
+		WatchGameLine(line, launchMC(id))
 	}
 	if err := cmd.Wait(); err != nil && ctx.Err() == nil {
 		return fmt.Errorf("Minecraft closed unexpectedly (%v)\n%s", err, strings.Join(tail[max(0, len(tail)-8):], "\n"))
 	}
 	return nil
+}
+
+var (
+	joinMu   sync.Mutex
+	joinArgs []string
+)
+
+// SetNextJoin makes the next launch connect straight to a server.
+func SetNextJoin(args []string) { joinMu.Lock(); joinArgs = args; joinMu.Unlock() }
+func takeJoin() []string {
+	joinMu.Lock()
+	defer joinMu.Unlock()
+	a := joinArgs
+	joinArgs = nil
+	return a
+}
+
+var launchVer string
+
+// SetLaunchMC records the Minecraft version of the next launch (for presence).
+func SetLaunchMC(v string) { joinMu.Lock(); launchVer = v; joinMu.Unlock() }
+func launchMC(id string) string {
+	joinMu.Lock()
+	defer joinMu.Unlock()
+	if launchVer != "" {
+		return launchVer
+	}
+	return id
 }
 
 func redact(s, token string) string {

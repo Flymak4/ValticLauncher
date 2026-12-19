@@ -150,3 +150,68 @@ func InstalledMods(instanceID string) []string {
 	}
 	return out
 }
+
+// EnsureMods quietly installs helper mods (e4mc for world sharing, plus any
+// required dependencies) into a mods folder if a compatible build exists.
+// Already-present jars are left alone. Errors are ignored: the game still launches.
+func EnsureMods(dir, mc, loader string, slugs ...string) {
+	if loader == "" || loader == "vanilla" {
+		return
+	}
+	_ = os.MkdirAll(dir, 0o755)
+	idxPath := filepath.Join(dir, ".valtic-auto.json")
+	idx := map[string]string{}
+	if b, err := os.ReadFile(idxPath); err == nil {
+		_ = json.Unmarshal(b, &idx)
+	}
+	user := map[string]string{} // mods the player installed themselves
+	if b, err := os.ReadFile(filepath.Join(filepath.Dir(dir), "mods.json")); err == nil {
+		_ = json.Unmarshal(b, &user)
+	}
+	lj, _ := json.Marshal(modLoaders(loader))
+	seen := map[string]bool{}
+	var get func(pid string)
+	get = func(pid string) {
+		if seen[pid] {
+			return
+		}
+		seen[pid] = true
+		if f, ok := user[pid]; ok {
+			if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+				return
+			}
+		}
+		if f, ok := idx[pid]; ok {
+			if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+				return
+			}
+		}
+		u := fmt.Sprintf("https://api.modrinth.com/v2/project/%s/version?loaders=%s&game_versions=%s",
+			pid, url.QueryEscape(string(lj)), url.QueryEscape(`["`+mc+`"]`))
+		var vs []modVersion
+		if getJSON(u, &vs) != nil || len(vs) == 0 || len(vs[0].Files) == 0 {
+			return
+		}
+		f := vs[0].Files[0]
+		for _, c := range vs[0].Files {
+			if c.Primary {
+				f = c
+			}
+		}
+		name := filepath.Base(f.Filename)
+		if download(f.URL, filepath.Join(dir, name), f.Hashes.Sha1) != nil {
+			return
+		}
+		idx[pid] = name
+		for _, d := range vs[0].Deps {
+			if d.Type == "required" && d.ProjectID != "" {
+				get(d.ProjectID)
+			}
+		}
+	}
+	for _, s := range slugs {
+		get(s)
+	}
+	b, _ := json.Marshal(idx)
+	_ = os.WriteFile(idxPath, b, 0o644)
+}
