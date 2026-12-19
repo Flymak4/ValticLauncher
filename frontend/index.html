@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Valtic Launcher</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bg"><div class="layer a"></div><div class="layer b"></div></div>
+<div id="shade"></div>
+
+<header id="bar">
+  <div class="brand"><span class="gem"></span><b>VALTIC</b></div>
+  <nav id="tabs">
+    <button data-tab="home" class="on">Home</button>
+    <button data-tab="versions">Versions</button>
+    <button data-tab="browse">Browse</button>
+    <button data-tab="wardrobe">Wardrobe</button>
+  </nav>
+  <div class="right">
+    <button id="acct" class="chip"><canvas id="acctHead" width="8" height="8"></canvas><span id="acctName">Sign in</span></button>
+    <button class="win" id="wMin" title="Minimise">&#8211;</button>
+    <button class="win" id="wMax" title="Maximise">&#9633;</button>
+    <button class="win x" id="wClose" title="Close">&#10005;</button>
+  </div>
+</header>
+
+<main>
+  <section id="home" class="page on">
+    <div class="hero">
+      <div class="eyebrow" id="heroSub">Minecraft</div>
+      <h1 id="heroTitle">Loading…</h1>
+      <div class="row">
+        <button id="play" class="play">Play</button>
+        <button id="gear" class="icon" title="Settings">&#9881;</button>
+        <label class="toggle" title="Run with the Fabric mod loader"><input type="checkbox" id="fabric"><span></span>Fabric</label>
+      </div>
+      <div id="bar2" class="progress"><i></i></div>
+      <div id="status" class="status"></div>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section id="versions" class="page">
+    <div class="panel">
+      <div class="tools">
+        <input id="vq" placeholder="Search versions">
+        <div class="seg" id="vtype"><button data-t="release" class="on">Releases</button><button data-t="snapshot">Snapshots</button></div>
+      </div>
+      <div id="vlist" class="list"></div>
+    </div>
+  </section>
+
+  <section id="browse" class="page">
+    <div class="panel">
+      <div class="tools">
+        <input id="mq" placeholder="Search Fabric mods on Modrinth">
+        <span class="hint" id="mtarget"></span>
+      </div>
+      <div id="mgrid" class="grid"></div>
+    </div>
+  </section>
+
+  <section id="wardrobe" class="page">
+    <div class="panel wide">
+      <div class="skinbox"><canvas id="skin" width="160" height="320"></canvas></div>
+      <div class="skinside">
+        <h2 id="wName">Not signed in</h2>
+        <p class="hint">Upload a PNG skin. It is sent straight to your Minecraft profile.</p>
+        <div class="row">
+          <div class="seg" id="variant"><button data-v="classic" class="on">Classic</button><button data-v="slim">Slim</button></div>
+          <button id="upload" class="btn">Choose skin…</button>
+        </div>
+        <h3>Capes</h3>
+        <div id="capes" class="capes"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal"><div class="box" id="modalBox"></div></div>
+<div id="toast" class="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
