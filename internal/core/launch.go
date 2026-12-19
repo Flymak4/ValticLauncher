@@ -1,0 +1,124 @@
+package core
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// Settings the player can change.
+type Settings struct {
+	MemoryMB int    `json:"memoryMB"`
+	JavaArgs string `json:"javaArgs"`
+}
+
+// GameDir is the per-version folder holding saves, mods and options.
+func GameDir(id string) string {
+	d := filepath.Join(DataDir(), "instances", BaseID(id))
+	_ = os.MkdirAll(d, 0o755)
+	return d
+}
+
+// expand fills ${placeholders} in one argument.
+func expand(s string, vars map[string]string) string {
+	for k, v := range vars {
+		s = strings.ReplaceAll(s, "${"+k+"}", v)
+	}
+	return s
+}
+
+// BuildArgs returns the JVM arguments (without the java path) for the game.
+func BuildArgs(v *Version, vars map[string]string, jar string, memMB int, extra string) []string {
+	var libs []string
+	for _, l := range libraryFiles(v) {
+		if !l.native {
+			libs = append(libs, l.path)
+		}
+	}
+	vars["classpath"] = strings.Join(append(libs, jar), ";")
+	var jvm, game []string
+	add := func(dst *[]string, as []Arg) {
+		for _, a := range as {
+			if RulesOK(a.Rules) {
+				for _, s := range a.Values {
+					*dst = append(*dst, expand(s, vars))
+				}
+			}
+		}
+	}
+	if v.Arguments != nil {
+		add(&jvm, v.Arguments.JVM)
+		add(&game, v.Arguments.Game)
+	} else {
+		jvm = []string{"-Djava.library.path=" + vars["natives_directory"], "-cp", vars["classpath"]}
+		for _, s := range strings.Fields(v.MinecraftArguments) {
+			game = append(game, expand(s, vars))
+		}
+	}
+	out := []string{fmt.Sprintf("-Xmx%dM", memMB), "-Xms512M"}
+	out = append(out, strings.Fields(extra)...)
+	out = append(out, jvm...)
+	out = append(out, v.MainClass)
+	return append(out, game...)
+}
+
+// Launch installs if needed and starts the game. It returns when the game exits.
+func Launch(ctx context.Context, id string, acc *Session, st Settings, emit Emit) error {
+	v, jar, err := Install(ctx, id, emit)
+	if err != nil {
+		return err
+	}
+	java, err := EnsureJava(ctx, v.JavaVersion.Component, emit)
+	if err != nil {
+		return err
+	}
+	if st.MemoryMB < 1024 {
+		st.MemoryMB = 4096
+	}
+	dir := GameDir(id)
+	vars := map[string]string{
+		"auth_player_name": acc.Name, "auth_uuid": acc.UUID, "auth_access_token": acc.Token,
+		"auth_xuid": "", "clientid": "", "user_type": "msa", "version_name": id,
+		"version_type": "release", "game_directory": dir, "assets_root": assetsDir(),
+		"assets_index_name": v.AssetIndex.ID, "natives_directory": filepath.Join(DataDir(), "natives", id),
+		"launcher_name": "ValticLauncher", "launcher_version": "1.0", "library_directory": libsDir(),
+		"classpath_separator": ";", "user_properties": "{}", "game_assets": filepath.Join(assetsDir(), "virtual", "legacy"),
+	}
+	args := BuildArgs(v, vars, jar, st.MemoryMB, st.JavaArgs)
+	emit.send("progress", map[string]any{"stage": "Launching Minecraft…", "done": 0, "total": 0})
+	cmd := exec.CommandContext(ctx, java, args...)
+	cmd.Dir = dir
+	hideWindow(cmd)
+	out, _ := cmd.StdoutPipe()
+	cmd.Stderr = cmd.Stdout
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	emit.send("running", id)
+	sc := bufio.NewScanner(out)
+	sc.Buffer(make([]byte, 1<<16), 1<<20)
+	var tail []string
+	for sc.Scan() {
+		line := redact(sc.Text(), acc.Token)
+		tail = append(tail, line)
+		if len(tail) > 40 {
+			tail = tail[1:]
+		}
+		emit.send("log", line)
+	}
+	if err := cmd.Wait(); err != nil && ctx.Err() == nil {
+		return fmt.Errorf("Minecraft closed unexpectedly (%v)\n%s", err, strings.Join(tail[max(0, len(tail)-8):], "\n"))
+	}
+	return nil
+}
+
+func redact(s, token string) string {
+	if token != "" {
+		s = strings.ReplaceAll(s, token, "<token>")
+	}
+	return s
+}
