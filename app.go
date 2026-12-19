@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -30,6 +31,7 @@ func (a *App) startup(ctx context.Context) {
 	core.CleanupOldBuild()
 	go core.EnsureStartMenuShortcut()
 	go a.updateLoop()
+	go a.friendsLoop()
 }
 
 // updateLoop installs an update found at startup straight away (so a new
@@ -176,7 +178,10 @@ func (a *App) Play(version string, fabric bool) string {
 			if id, err = core.InstallFabric(version); err != nil {
 				return err
 			}
+			a.emit("progress", map[string]any{"stage": "Adding world sharing…", "done": 0, "total": 0})
+			core.EnsureMods(filepath.Join(core.GameDir(id), "mods"), version, "fabric", "e4mc")
 		}
+		core.SetLaunchMC(version)
 		return core.Launch(ctx, id, s, core.LoadSettings(), a.emit)
 	})
 }
@@ -192,6 +197,11 @@ func (a *App) PlayInstance(instanceID string) string {
 		if err != nil {
 			return err
 		}
+		if in.Loader != "vanilla" {
+			a.emit("progress", map[string]any{"stage": "Adding world sharing…", "done": 0, "total": 0})
+			core.EnsureMods(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, "e4mc")
+		}
+		core.SetLaunchMC(in.MC)
 		in.Played = time.Now().Unix()
 		_ = core.UpdateInstance(*in)
 		return core.LaunchIn(ctx, id, core.InstanceDir(in.ID), s, core.LoadSettings(), a.emit)
@@ -221,6 +231,7 @@ func (a *App) run(launch func(ctx context.Context, s *core.Session) error) strin
 			a.mu.Lock()
 			a.busy = false
 			a.mu.Unlock()
+			core.SetPresence(core.Presence{Activity: "In the launcher"})
 			a.emit("exited", nil)
 		}()
 		ns, err := core.Refresh(s)
@@ -231,6 +242,13 @@ func (a *App) run(launch func(ctx context.Context, s *core.Session) error) strin
 		a.mu.Lock()
 		a.session = ns
 		a.mu.Unlock()
+		if core.FriendsSignedIn() {
+			p := core.CurrentPresence()
+			p.Activity = "Playing Minecraft"
+			core.SetPresence(p)
+		} else {
+			go a.connectFriends()
+		}
 		if err := launch(ctx, ns); err != nil && ctx.Err() == nil {
 			a.emit("error", err.Error())
 		}
@@ -353,4 +371,103 @@ func (a *App) SetCape(id string) error {
 
 func (a *App) OpenGameFolder(profile string) {
 	_ = exec.Command("explorer", core.GameDir(profile)).Start()
+}
+
+// ---- friends ----
+
+func (a *App) connectFriends() error {
+	a.mu.Lock()
+	s := a.session
+	a.mu.Unlock()
+	if s == nil {
+		return fmt.Errorf("sign in first")
+	}
+	if ns, err := core.Refresh(s); err == nil {
+		s = ns
+		a.mu.Lock()
+		a.session = ns
+		a.mu.Unlock()
+	}
+	if err := core.FriendsLogin(s); err != nil {
+		return err
+	}
+	if core.CurrentPresence().Activity == "" {
+		core.SetPresence(core.Presence{Activity: "In the launcher"})
+	}
+	return nil
+}
+
+func (a *App) friendsLoop() {
+	time.Sleep(3 * time.Second)
+	for {
+		if !core.FriendsSignedIn() {
+			_ = a.connectFriends()
+		} else {
+			core.Heartbeat()
+		}
+		time.Sleep(45 * time.Second)
+	}
+}
+
+func (a *App) FriendsConnect() string {
+	if err := a.connectFriends(); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+func (a *App) Friends() (*core.FriendsState, error) {
+	if !core.FriendsSignedIn() {
+		if err := a.connectFriends(); err != nil {
+			return nil, err
+		}
+	}
+	return core.GetFriends()
+}
+func (a *App) AddFriend(name string) string       { return errStr(core.AddFriend(name)) }
+func (a *App) AcceptFriend(id string) string      { return errStr(core.AcceptFriend(id)) }
+func (a *App) RemoveFriend(id string) string      { return errStr(core.RemoveFriend(id)) }
+func (a *App) SendMessage(to, body string) string { return errStr(core.SendMessage(to, body)) }
+func (a *App) Messages(friend string, after int64) ([]core.Message, error) {
+	return core.GetMessages(friend, after)
+}
+
+// JoinFriend launches the friend's Minecraft version and connects to where they are.
+func (a *App) JoinFriend(id string) string {
+	st, err := core.GetFriends()
+	if err != nil {
+		return err.Error()
+	}
+	for _, f := range st.Friends {
+		if f.ID != id {
+			continue
+		}
+		addr := f.JoinCode
+		if addr == "" {
+			addr = f.Server
+		}
+		if addr == "" || !f.Online {
+			return f.Name + " isn't in a world you can join right now."
+		}
+		ver := f.Version
+		if ver == "" {
+			return "Can't tell which version " + f.Name + " is on."
+		}
+		// Prefer one of our instances on the same version, else plain vanilla.
+		for _, in := range core.ListInstances() {
+			if in.MC == ver {
+				core.SetNextJoin(core.JoinArgs(ver, addr))
+				return a.PlayInstance(in.ID)
+			}
+		}
+		core.SetNextJoin(core.JoinArgs(ver, addr))
+		return a.Play(ver, false)
+	}
+	return "Friend not found."
+}
+
+func errStr(err error) string {
+	if err != nil {
+		return err.Error()
+	}
+	return ""
 }
