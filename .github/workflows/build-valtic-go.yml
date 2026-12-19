@@ -1,4 +1,4 @@
-name: Build Valtic Launcher (Go)
+name: Build Ember
 
 on:
   push:
@@ -23,9 +23,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p frontend/fonts /tmp/f && cd /tmp/f
-          npm pack @fontsource/barlow-condensed@5.3.1 @fontsource/ibm-plex-sans@5.3.1 @fontsource/ibm-plex-mono@5.3.2 --silent
+          npm pack @fontsource/barlow@5.3.1 @fontsource/ibm-plex-sans@5.3.1 @fontsource/ibm-plex-mono@5.3.2 --silent
           for f in *.tgz; do mkdir "${f%.tgz}"; tar xzf "$f" -C "${f%.tgz}" --strip-components=1; done
-          cp */files/barlow-condensed-latin-{600,700}-normal.woff2 */files/ibm-plex-sans-latin-{400,500,600}-normal.woff2 */files/ibm-plex-mono-latin-{400,500}-normal.woff2 "$GITHUB_WORKSPACE/frontend/fonts/"
+          cp */files/barlow-latin-{600,700,800}-normal.woff2 */files/ibm-plex-sans-latin-{400,500,600}-normal.woff2 */files/ibm-plex-mono-latin-{400,500}-normal.woff2 "$GITHUB_WORKSPACE/frontend/fonts/"
       - name: Resolve modules
         run: go mod tidy
       - name: Test core
@@ -36,10 +36,13 @@ jobs:
         run: wails build -platform windows/amd64 -clean -ldflags "-s -w -X valtic/internal/core.MSAClientID=$env:VALTIC_MSA_CLIENT_ID -X valtic/internal/core.Build=${{ github.run_number }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: ValticLauncher-windows
+          name: Ember-windows
           path: build/bin/ValticLauncher.exe
       - name: Publish release (used by auto-update)
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "build-${{ github.run_number }}" build/bin/ValticLauncher.exe --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Valtic Launcher build ${{ github.run_number }}" --notes "Automatic build from ${{ github.ref_name }}." --latest=false
+        shell: bash
+        run: |
+          cp build/bin/ValticLauncher.exe build/bin/Ember.exe
+          gh release create "build-${{ github.run_number }}" build/bin/Ember.exe build/bin/ValticLauncher.exe --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Ember build ${{ github.run_number }}" --notes "Automatic build from ${{ github.ref_name }}." --latest=false
