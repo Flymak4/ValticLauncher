@@ -65,7 +65,25 @@ function buildGroups(releases) {
   }).sort((a, b) => (b.latest.releaseTime || '').localeCompare(a.latest.releaseTime || ''));
 }
 const groupPatch = g => { const p = load('patch:' + g.key); return g.list.some(v => v.id === p) ? p : g.latest.id; };
-const iconTile = (in_, cls) => `<span class="${cls}" style="background:${esc(in_.color || COLORS[0])}"><img src="${Blocks.icon(in_.icon || 'grass')}" alt=""></span>`;
+// Instance picture: a 3D block icon, or the player's own uploaded image (stored as a data URL).
+const isPhoto = i => typeof i === 'string' && i.startsWith('data:image/');
+const iconSrc = i => isPhoto(i) ? i : Blocks.cube(i || 'grass');
+const iconTile = (in_, cls) => `<span class="${cls}${isPhoto(in_.icon) ? ' photo' : ''}" style="background:${esc(in_.color || COLORS[0])}"><img src="${esc(iconSrc(in_.icon))}" alt=""></span>`;
+// Square-crop and shrink an uploaded picture so instances.json stays small.
+function readPicture(file) {
+  return new Promise((ok, fail) => {
+    if (!file || !/^image\//.test(file.type)) return fail(new Error('Pick an image file (PNG, JPG, GIF or WebP).'));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const S = 160, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+      const m = Math.min(img.width, img.height); x.imageSmoothingEnabled = m > S; x.imageSmoothingQuality = 'high';
+      x.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/png'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error('That image could not be opened.')); };
+    img.src = url;
+  });
+}
 
 function setBg(url) {
   const ls = $$('#bg .layer');
@@ -241,27 +259,31 @@ $('#newInst').onclick = () => {
   const d = { name: '', mc: st.releases[0] ? st.releases[0].id : '', loader: 'fabric', icon: Blocks.names[Math.floor(Math.random() * Blocks.names.length)], color: COLORS[Math.floor(Math.random() * COLORS.length)] };
   modal(`<div class="mhead"><h2>New instance</h2><button class="x" id="niX"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="ni">
-      <div class="niprev"><span class="big" id="niBig"><img id="niImg" alt=""></span><b id="niName">New instance</b></div>
+      <div class="niprev"><span class="big" id="niBig"><img id="niImg" alt=""></span><input type="file" id="niFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden><b id="niName">New instance</b></div>
       <div>
         <label class="field">Name<input type="text" id="niN" maxlength="40" placeholder="My modpack"></label>
         <label class="field">Minecraft version<select id="niV">${st.releases.map(v => `<option>${esc(v.id)}</option>`).join('')}</select></label>
         <div class="field">Loader<div class="seg" id="niL">${Object.entries(LOADERS).map(([k, n]) => `<button data-l="${k}">${n}</button>`).join('')}</div></div>
-        <div class="field">Picture<div class="icons" id="niI">${Blocks.names.map(n => `<button data-i="${n}" title="${n}"><img src="${Blocks.icon(n)}" alt=""></button>`).join('')}</div></div>
+        <div class="field">Picture<div class="icons" id="niI"><button class="upl" id="niUp" title="Use your own image"><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg><span>Upload</span></button>${Blocks.names.map(n => `<button data-i="${n}" title="${n}"><img src="${Blocks.cube(n)}" alt=""></button>`).join('')}</div></div>
         <div class="field">Background<div class="colors" id="niC">${COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}<button class="btn" id="niR">Random</button></div></div>
       </div>
     </div>
     <div class="row"><button class="btn" id="niCancel">Cancel</button><button class="btn blue" id="niOk">Create instance</button></div>`, 'wide');
   const sync = () => {
-    $('#niBig').style.background = d.color; $('#niImg').src = Blocks.icon(d.icon); $('#niName').textContent = d.name || 'New instance';
+    $('#niBig').style.background = d.color; $('#niImg').src = iconSrc(d.icon); $('#niBig').classList.toggle('photo', isPhoto(d.icon)); $('#niName').textContent = d.name || 'New instance';
     $$('#niL button').forEach(b => b.classList.toggle('on', b.dataset.l === d.loader));
-    $$('#niI button').forEach(b => b.classList.toggle('on', b.dataset.i === d.icon));
+    $$('#niI button[data-i]').forEach(b => b.classList.toggle('on', b.dataset.i === d.icon));
+    $('#niUp').classList.toggle('on', isPhoto(d.icon)); if (isPhoto(d.icon)) $('#niUp').style.backgroundImage = `url("${d.icon}")`;
     $$('#niC .sw').forEach(b => b.classList.toggle('on', b.dataset.c === d.color));
   };
   $('#niV').value = d.mc; sync();
   $('#niN').oninput = e => { d.name = e.target.value; sync(); };
   $('#niV').onchange = e => d.mc = e.target.value;
   $$('#niL button').forEach(b => b.onclick = () => { d.loader = b.dataset.l; sync(); });
-  $$('#niI button').forEach(b => b.onclick = () => { d.icon = b.dataset.i; sync(); });
+  $$('#niI button[data-i]').forEach(b => b.onclick = () => { d.icon = b.dataset.i; sync(); });
+  $('#niUp').onclick = () => $('#niFile').click();
+  $('#niBig').onclick = () => $('#niFile').click(); $('#niBig').title = 'Click to use your own image';
+  $('#niFile').onchange = async e => { try { d.icon = await readPicture(e.target.files[0]); sync(); } catch (err) { toast(err.message); } e.target.value = ''; };
   $$('#niC .sw').forEach(b => b.onclick = () => { d.color = b.dataset.c; sync(); });
   $('#niR').onclick = () => { d.color = '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'); sync(); };
   $('#niX').onclick = $('#niCancel').onclick = closeModal;
