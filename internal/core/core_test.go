@@ -67,3 +67,9 @@ func TestMergeFabric(t *testing.T) {
 		t.Fatalf("libs: %+v", m.Libraries)
 	}
 }
+
+func TestBuildFromTag(t *testing.T) {
+	if buildFromTag("build-42") != 42 || buildFromTag("v1.0.7") != 7 {
+		t.Fatal("tag parse")
+	}
+}
