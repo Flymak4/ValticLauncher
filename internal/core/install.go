@@ -41,7 +41,7 @@ func libraryFiles(v *Version) []libFile {
 			out = append(out, libFile{art: Art{Path: p, URL: base + p}, path: filepath.Join(libsDir(), filepath.FromSlash(p))})
 			continue
 		}
-		if a := l.Downloads.Artifact; a != nil && a.URL != "" {
+		if a := l.Downloads.Artifact; a != nil && (a.URL != "" || a.Path != "") {
 			out = append(out, libFile{art: *a, path: filepath.Join(libsDir(), filepath.FromSlash(a.Path))})
 		}
 		if cls, ok := l.Natives["windows"]; ok {
@@ -70,6 +70,9 @@ func Install(ctx context.Context, id string, emit Emit) (*Version, string, error
 	var missing []libFile
 	for _, l := range libs {
 		if _, err := os.Stat(l.path); err != nil {
+			if l.art.URL == "" {
+				return nil, "", fmt.Errorf("missing generated library %s; reinstall the loader", filepath.Base(l.path))
+			}
 			missing = append(missing, l)
 		}
 	}

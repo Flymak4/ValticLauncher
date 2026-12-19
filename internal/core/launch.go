@@ -68,6 +68,11 @@ func BuildArgs(v *Version, vars map[string]string, jar string, memMB int, extra 
 
 // Launch installs if needed and starts the game. It returns when the game exits.
 func Launch(ctx context.Context, id string, acc *Session, st Settings, emit Emit) error {
+	return LaunchIn(ctx, id, GameDir(id), acc, st, emit)
+}
+
+// LaunchIn is Launch with a chosen game folder (used by custom instances).
+func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, emit Emit) error {
 	v, jar, err := Install(ctx, id, emit)
 	if err != nil {
 		return err
@@ -79,7 +84,7 @@ func Launch(ctx context.Context, id string, acc *Session, st Settings, emit Emit
 	if st.MemoryMB < 1024 {
 		st.MemoryMB = 4096
 	}
-	dir := GameDir(id)
+	_ = os.MkdirAll(dir, 0o755)
 	vars := map[string]string{
 		"auth_player_name": acc.Name, "auth_uuid": acc.UUID, "auth_access_token": acc.Token,
 		"auth_xuid": "", "clientid": "", "user_type": "msa", "version_name": id,
