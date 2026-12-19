@@ -9,7 +9,7 @@ const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const LOADERS = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
 const COLORS = ['#3a5bff', '#2fa6a0', '#3fae6a', '#c9a227', '#e2603b', '#d6457a', '#8e5bd6', '#5b6b8a', '#1f2533', '#b5523b'];
-const DROPS = { '26.4': 'Deep Freeze', '26.1': 'Tiny Takeover', '1.21.11': 'Mounts of Mayhem', '1.21.9': 'The Copper Age', '1.21.10': 'The Copper Age',
+const DROPS = { '26.4': 'Deep Freeze', '26.3': 'Wilderness Bound', '26.2': 'Chaos Cubed', '26.1': 'Tiny Takeover', '1.21.11': 'Mounts of Mayhem', '1.21.9': 'The Copper Age', '1.21.10': 'The Copper Age',
   '1.21.6': 'Chase the Skies', '1.21.7': 'Chase the Skies', '1.21.8': 'Chase the Skies', '1.21.5': 'Spring to Life', '1.21.4': 'The Garden Awakens',
   '1.21.2': 'Bundles of Bravery', '1.21.3': 'Bundles of Bravery', '1.21': 'Tricky Trials', '1.21.1': 'Tricky Trials', '1.20': 'Trails & Tales',
   '1.19': 'The Wild Update', '1.18': 'Caves & Cliffs: Part II', '1.17': 'Caves & Cliffs: Part I', '1.16': 'Nether Update', '1.15': 'Buzzy Bees',
@@ -22,7 +22,21 @@ function dropName(v) {
   const n = st.notes[v] || st.notes[groupKey(v)]; const m = n && /[:–-]\s*([^:–-]+)$/.exec(n.title || '');
   return m && !/\d/.test(m[1]) ? m[1].trim() : '';
 }
-const artFor = v => { const n = [v, groupKey(v)].map(x => st.notes[x]).find(n => n && n.image); if (n) return n.image; const g = st.groups.find(g => g.key === groupKey(v)); return g && g.image; };
+// Official drop key art from minecraft.net (loaded at runtime). Patch-note screenshots are the fallback.
+const KEYART_BASE = 'https://www.minecraft.net/content/dam/minecraftnet/games/minecraft/';
+const KEYART = { 'Deep Freeze': 'key-art/Minecraft_DeepFreeze_NetBlog_1170x500.jpg', 'Wilderness Bound': 'key-art/Minecraft_WildernessBound.Net_1170x500.jpg',
+  'Chaos Cubed': 'screenshots/MCV_SummerDropKeyArt_NetBlogEditorial_1170x500.jpg', 'Tiny Takeover': 'key-art/Tiny%20Takeover_keyart_1170x500.jpg',
+  'Mounts of Mayhem': 'key-art/MCV_MountsOfMayhem_Launch_editorial_1170x500.jpg', 'The Copper Age': 'key-art/Minecraft_Fall_Drop_Campaign_Key_Art_DotNet_Blog_Editorial_1170x500.jpg',
+  'Chase the Skies': 'key-art/MCV_ChaseTheSkies_launch_Header_1170x500.jpg', 'Spring to Life': 'game-updates/MCV_SpringDrop_DotNet_Blog_Editorial_1170x500.jpg',
+  'The Garden Awakens': 'key-art/MCV_holidaydrop_editorial_launch_1170x500.jpg', 'Bundles of Bravery': 'key-art/MCV_falldrop_launch_editorial_1170x500.jpg',
+  'Tricky Trials': 'game-updates/Editorial_article_TrickyTrials_launch_1170x500.jpg', 'Trails & Tales': 'logos/logo_reveal_1170x500.jpg',
+  'The Wild Update': 'key-art/Xbox_Minecraft_WildUpdate_Main_.Net_1170x500.jpg', 'Caves & Cliffs: Part II': 'key-art/CC2_KeyArt_1140x565.jpg',
+  'Nether Update': 'key-art/nether-header.jpg' };
+const keyArt = v => { const p = KEYART[dropName(v)]; return p ? KEYART_BASE + p : ''; };
+const noteArt = v => { const n = [v, groupKey(v)].map(x => st.notes[x]).find(n => n && n.image); if (n) return n.image; const g = st.groups.find(g => g.key === groupKey(v)); return g && g.image; };
+const artFor = v => keyArt(v) || noteArt(v);
+// CSS background with fallback: if the key art fails to load, the screenshot underneath shows.
+const artCss = v => [keyArt(v), noteArt(v)].filter(Boolean).map(u => `url("${u}")`).join(', ');
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3800); }
 
@@ -40,9 +54,11 @@ const iconTile = (in_, cls) => `<span class="${cls}" style="background:${esc(in_
 
 function setBg(url) {
   const ls = $$('#bg .layer');
-  if (!url) { ls.forEach(l => l.classList.remove('show')); return; }
+  if (!url || (Array.isArray(url) && !url.filter(Boolean).length)) { ls.forEach(l => l.classList.remove('show')); return; }
   st.slot ^= 1; const l = ls[st.slot], o = ls[st.slot ^ 1];
-  const img = new Image(); img.onload = () => { l.style.backgroundImage = `url("${url}")`; l.classList.add('show'); o.classList.remove('show'); }; img.src = url;
+  const urls = [].concat(url).filter(Boolean); let i = 0;
+  const img = new Image(); img.onload = () => { l.style.backgroundImage = `url("${img.src}")`; l.classList.add('show'); o.classList.remove('show'); };
+  img.onerror = () => { if (++i < urls.length) img.src = urls[i]; }; img.src = urls[0];
 }
 
 // ---------- tabs ----------
@@ -87,13 +103,13 @@ function refreshHero() {
     $('#heroSub').textContent = `Minecraft ${t.inst.mc}`;
     $('#chips').innerHTML = `<span class="chip blue">${LOADERS[t.inst.loader]}</span><span class="chip">Instance</span>`;
   }
-  setBg(artFor(v));
+  setBg([keyArt(v), noteArt(v)]);
   if (!st.busy) $('#playLabel').textContent = 'Launch';
 }
 
 function versionCard(g, sub) {
   const c = document.createElement('button'); c.className = 'card'; c.dataset.k = 'v:' + g.key;
-  if (g.image) c.style.backgroundImage = `url("${g.image}")`;
+  { const css = artCss(g.latest.id); if (css) c.style.backgroundImage = css; }
   const v = groupPatch(g);
   c.innerHTML = `<small>${esc(sub || dropName(v) || 'Minecraft ' + g.key)}</small><b>${esc(v)}</b>`;
   c.onclick = () => { selectVersion(g); if (!$('#home').classList.contains('on')) tab('home'); $('#home').scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -102,7 +118,7 @@ function versionCard(g, sub) {
 }
 function instanceCard(in_) {
   const c = document.createElement('button'); c.className = 'card'; c.dataset.k = 'i:' + in_.id;
-  const art = artFor(in_.mc); if (art) c.style.backgroundImage = `url("${art}")`;
+  const css = artCss(in_.mc); if (css) c.style.backgroundImage = css;
   c.innerHTML = `${iconTile(in_, 'ico')}<small>${esc(LOADERS[in_.loader])} · ${esc(in_.mc)}</small><b>${esc(in_.name)}</b>`;
   c.onclick = () => selectInstance(in_);
   c.ondblclick = () => { selectInstance(in_); $('#play').click(); };
