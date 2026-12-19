@@ -33,6 +33,7 @@ jobs:
           python -m pip install --quiet pillow
           python tools/make_icon.py
           python tools/fetch_art.py || echo '{}' > frontend/art/index.json
+          python tools/make_oldart.py
       - name: Resolve modules
         run: go mod tidy
       - name: Test core
