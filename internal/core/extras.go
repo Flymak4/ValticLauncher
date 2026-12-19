@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // ---- Official Minecraft art (Mojang's own patch-note feed, fetched on the player's PC) ----
@@ -19,29 +20,86 @@ type Art2 struct {
 	Type    string `json:"type"`
 	Title   string `json:"title"`
 	Image   string `json:"image"`
+	Text    string `json:"text"`
+	Date    string `json:"date"`
 }
 
+const mojangContent = "https://launchercontent.mojang.com"
+
+func absURL(u string) string {
+	if u == "" || strings.HasPrefix(u, "http") {
+		return u
+	}
+	return mojangContent + u
+}
+
+// PatchNoteArt returns Mojang's Java patch notes (version, short text, image).
 func PatchNoteArt() ([]Art2, error) {
 	var feed struct {
 		Entries []struct {
-			Title   string `json:"title"`
-			Type    string `json:"type"`
-			Version string `json:"version"`
-			Image   struct {
+			Title     string `json:"title"`
+			Type      string `json:"type"`
+			Version   string `json:"version"`
+			Date      string `json:"date"`
+			ShortText string `json:"shortText"`
+			Image     struct {
 				URL string `json:"url"`
 			} `json:"image"`
 		} `json:"entries"`
 	}
-	if err := getJSON("https://launchercontent.mojang.com/v2/javaPatchNotes.json", &feed); err != nil {
+	if err := getJSON(mojangContent+"/v2/javaPatchNotes.json", &feed); err != nil {
 		return nil, err
 	}
 	var out []Art2
 	for _, e := range feed.Entries {
-		if e.Image.URL != "" {
-			out = append(out, Art2{e.Version, e.Type, e.Title, "https://launchercontent.mojang.com" + e.Image.URL})
-		}
+		out = append(out, Art2{e.Version, e.Type, e.Title, absURL(e.Image.URL), e.ShortText, e.Date})
 	}
 	return out, nil
+}
+
+// NewsArt returns large official key art from Mojang's launcher news feed (Java entries first).
+func NewsArt() ([]Art2, error) {
+	var feed struct {
+		Entries []struct {
+			Title    string   `json:"title"`
+			Category string   `json:"category"`
+			Date     string   `json:"date"`
+			Text     string   `json:"text"`
+			NewsType []string `json:"newsType"`
+			Play     struct {
+				URL string `json:"url"`
+			} `json:"playPageImage"`
+			Page struct {
+				URL string `json:"url"`
+			} `json:"newsPageImage"`
+		} `json:"entries"`
+	}
+	if err := getJSON(mojangContent+"/v2/news.json", &feed); err != nil {
+		return nil, err
+	}
+	var java, other []Art2
+	for _, e := range feed.Entries {
+		img := e.Page.URL
+		if img == "" {
+			img = e.Play.URL
+		}
+		if img == "" {
+			continue
+		}
+		a := Art2{Title: e.Title, Image: absURL(img), Text: e.Text, Date: e.Date, Type: "news"}
+		isJava := strings.Contains(e.Category, "Java")
+		for _, t := range e.NewsType {
+			if t == "Java" {
+				isJava = true
+			}
+		}
+		if isJava {
+			java = append(java, a)
+		} else {
+			other = append(other, a)
+		}
+	}
+	return append(java, other...), nil
 }
 
 // ---- Mods (Modrinth) ----
