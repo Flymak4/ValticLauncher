@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"sync"
 	"time"
@@ -165,8 +166,39 @@ func (a *App) SignOut() {
 	core.SaveSession(nil)
 }
 
-// Play installs (if needed) and starts a version. fabric adds the Fabric loader.
+// Play quick-launches a plain version (optionally with Fabric) in its shared folder.
 func (a *App) Play(version string, fabric bool) string {
+	return a.run(func(ctx context.Context, s *core.Session) error {
+		id := version
+		if fabric {
+			var err error
+			if id, err = core.InstallFabric(version); err != nil {
+				return err
+			}
+		}
+		return core.Launch(ctx, id, s, core.LoadSettings(), a.emit)
+	})
+}
+
+// PlayInstance launches a custom instance in its own folder with its own mods.
+func (a *App) PlayInstance(instanceID string) string {
+	return a.run(func(ctx context.Context, s *core.Session) error {
+		in, err := core.GetInstance(instanceID)
+		if err != nil {
+			return err
+		}
+		id, err := core.ResolveProfile(ctx, in, a.emit)
+		if err != nil {
+			return err
+		}
+		in.Played = time.Now().Unix()
+		_ = core.UpdateInstance(*in)
+		return core.LaunchIn(ctx, id, core.InstanceDir(in.ID), s, core.LoadSettings(), a.emit)
+	})
+}
+
+// run does the shared busy/sign-in/refresh bookkeeping around a launch.
+func (a *App) run(launch func(ctx context.Context, s *core.Session) error) string {
 	a.mu.Lock()
 	if a.busy {
 		a.mu.Unlock()
@@ -190,27 +222,88 @@ func (a *App) Play(version string, fabric bool) string {
 			a.mu.Unlock()
 			a.emit("exited", nil)
 		}()
-		fail := func(err error) { a.emit("error", err.Error()) }
 		ns, err := core.Refresh(s)
 		if err != nil {
-			fail(err)
+			a.emit("error", err.Error())
 			return
 		}
 		a.mu.Lock()
 		a.session = ns
 		a.mu.Unlock()
-		id := version
-		if fabric {
-			if id, err = core.InstallFabric(version); err != nil {
-				fail(err)
-				return
-			}
-		}
-		if err := core.Launch(ctx, id, ns, core.LoadSettings(), a.emit); err != nil && ctx.Err() == nil {
-			fail(err)
+		if err := launch(ctx, ns); err != nil && ctx.Err() == nil {
+			a.emit("error", err.Error())
 		}
 	}()
 	return ""
+}
+
+// ---- instances ----
+
+func (a *App) ListInstances() []core.Instance { return core.ListInstances() }
+func (a *App) CreateInstance(name, mc, loader, icon, color string) (*core.Instance, error) {
+	return core.CreateInstance(name, mc, loader, icon, color)
+}
+func (a *App) UpdateInstance(in core.Instance) error { return core.UpdateInstance(in) }
+func (a *App) DeleteInstance(id string) error        { return core.DeleteInstance(id) }
+func (a *App) InstalledMods(id string) []string      { return core.InstalledMods(id) }
+func (a *App) OpenInstanceFolder(id string) {
+	_ = exec.Command("explorer", core.InstanceDir(id)).Start()
+}
+func (a *App) SearchModsFor(q, mc, loader string) ([]core.ModHit, error) {
+	return core.SearchModsFor(q, mc, loader)
+}
+func (a *App) InstallModTo(projectID, instanceID string) ([]string, error) {
+	return core.InstallModTo(projectID, instanceID)
+}
+
+// ---- wardrobe ----
+
+func (a *App) ListSkins() []core.SavedSkin {
+	a.mu.Lock()
+	s := a.session
+	a.mu.Unlock()
+	core.ImportCurrentSkin(s)
+	return core.ListSkins()
+}
+
+// PickSkinFile opens a file dialog and returns the PNG as a data URL ("" if cancelled).
+func (a *App) PickSkinFile() (string, error) {
+	p, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:   "Choose a skin (PNG)",
+		Filters: []runtime.FileFilter{{DisplayName: "PNG image", Pattern: "*.png"}},
+	})
+	if err != nil || p == "" {
+		return "", err
+	}
+	return core.ReadSkinFile(p)
+}
+
+func (a *App) SaveSkin(id, name, variant, data string) (*core.SavedSkin, error) {
+	return core.SaveSkin(id, name, variant, data)
+}
+func (a *App) DeleteSkin(id string) error { return core.DeleteSkin(id) }
+
+// ApplySkin saves the skin and puts it (and the cape) on the Minecraft account.
+func (a *App) ApplySkin(skinID, data, variant, capeID string) error {
+	a.mu.Lock()
+	s := a.session
+	a.mu.Unlock()
+	if s == nil {
+		return fmt.Errorf("sign in to change your skin")
+	}
+	ns, err := core.Refresh(s)
+	if err != nil {
+		return err
+	}
+	if err := ns.ApplySkin(skinID, data, variant, capeID); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.session = ns
+	a.mu.Unlock()
+	core.SaveSession(ns)
+	a.emit("login", map[string]any{"session": a.safe()})
+	return nil
 }
 
 func (a *App) Stop() {
@@ -218,10 +311,6 @@ func (a *App) Stop() {
 		a.cancel()
 	}
 }
-
-func (a *App) SearchMods(q, mc string) ([]core.ModHit, error) { return core.SearchMods(q, mc) }
-
-func (a *App) InstallMod(id, profile string) (string, error) { return core.InstallMod(id, profile) }
 
 func (a *App) PickSkin(variant string) (string, error) {
 	if a.session == nil {

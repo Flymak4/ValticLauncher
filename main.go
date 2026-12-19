@@ -17,7 +17,7 @@ func main() {
 	ui, _ := fs.Sub(assets, "frontend")
 	app := NewApp()
 	err := wails.Run(&options.App{
-		Title:            "Ember",
+		Title:            "Valtic",
 		Width:            1200,
 		Height:           780,
 		MinWidth:         980,
