@@ -2,82 +2,111 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Ember</title>
+<title>Valtic</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<aside id="rail">
-  <div class="logo" title="Ember">
-    <svg viewBox="0 0 32 32"><path d="M16 2c1.5 5.5 8 8.5 8 16a8 8 0 0 1-16 0c0-3.6 1.7-6 3.6-7.8.2 2.3 1.3 3.8 3 4.6C13.6 10.6 14.6 6 16 2z" fill="#ff7a2f"/><path d="M16 15c.8 2.6 4 3.8 4 7.2a4 4 0 0 1-8 0c0-2 1-3.2 2.2-4 .1 1 .6 1.8 1.4 2.1-.4-2 .1-3.8.4-5.3z" fill="#ffd166"/></svg>
-  </div>
-  <nav id="tabs">
-    <button data-tab="home" class="on" title="Play"><svg viewBox="0 0 24 24"><path d="M6 4.5v15l13-7.5z"/></svg></button>
-    <button data-tab="browse" title="Mods"><svg viewBox="0 0 24 24"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z"/></svg></button>
-    <button data-tab="wardrobe" title="Skins"><svg viewBox="0 0 24 24"><path d="M9 3 4 6l2 4 2-1v12h8V9l2 1 2-4-5-3c-.5 1.5-1.6 2.5-3 2.5S9.5 4.5 9 3z"/></svg></button>
-  </nav>
-  <button id="gearRail" class="railbtn" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
-</aside>
+<div id="bg"><div class="layer a"></div><div class="layer b"></div></div>
+<div id="shade"></div>
 
 <header id="top">
-  <div class="brand">Ember</div>
-  <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="vq" placeholder="Search versions"></div>
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32"><path d="M16 3l3.2 9.8L29 16l-9.8 3.2L16 29l-3.2-9.8L3 16l9.8-3.2z"/></svg>
+    <span class="word">VALTIC</span>
+  </div>
+  <nav id="tabs">
+    <button data-tab="home" class="on">Home</button>
+    <button data-tab="versions">Versions</button>
+    <button data-tab="mods">Mods</button>
+    <button data-tab="wardrobe">Wardrobe</button>
+  </nav>
   <div class="tr">
-    <button id="updateBtn" class="update" hidden><span class="ulabel">Update now</span><span class="sparks"></span></button>
-    <button id="acct" class="acct"><canvas id="acctHead" width="8" height="8"></canvas><span id="acctName">Sign in</span></button>
-    <button class="win" id="wMin" title="Minimise"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
-    <button class="win" id="wMax" title="Maximise"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg></button>
-    <button class="win x" id="wClose" title="Close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+    <button id="updateBtn" class="update" hidden><span class="snow"></span><span class="ulabel">Update now</span></button>
+    <button id="acct" class="avatar" title="Sign in"><canvas id="acctHead" width="8" height="8"></canvas></button>
+    <button class="win" id="wMin" title="Minimise"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
+    <button class="win" id="wMax" title="Maximise"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg></button>
+    <button class="win" id="wClose" title="Close"><svg viewBox="0 0 16 16"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
   </div>
 </header>
 
 <main>
+  <!-- HOME: hero on the first screen, library when you scroll -->
   <section id="home" class="page on">
-    <div class="gridwrap"><div id="cards" class="grid"></div></div>
-    <aside class="side">
-      <div class="sideart" id="sideArt"><div id="bg"><div class="layer a"></div><div class="layer b"></div></div></div>
-      <h1 id="heroTitle">Minecraft</h1>
-      <p class="sub" id="heroSub"></p>
-      <p class="notes" id="notes"></p>
-      <div class="grow"></div>
-      <div class="field"><span>Version</span><select id="patch"></select></div>
-      <div class="field"><span>Loader</span>
-        <div class="seg" id="loader"><button data-l="vanilla" class="on">Vanilla</button><button data-l="fabric">Fabric</button></div>
+    <div class="screen">
+      <div class="hero">
+        <div class="drop" id="drop"></div>
+        <h1 id="heroTitle">&nbsp;</h1>
+        <div class="meta"><span class="sub" id="heroSub"></span><span class="chips" id="chips"></span></div>
+        <div class="actions">
+          <button id="play" class="launch"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><span id="playLabel">Launch</span></button>
+          <button id="opts" class="opt" title="Options"><svg viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></button>
+        </div>
+        <div id="bar2" class="progress"><i></i></div>
+        <div id="status" class="status"></div>
       </div>
-      <div class="launchrow">
-        <button id="gear" class="iconbtn" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
-        <button id="play" class="play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><span id="playLabel">Launch</span></button>
-      </div>
-      <div id="bar2" class="progress"><i></i></div>
-      <div id="status" class="status"></div>
-    </aside>
-  </section>
+      <aside class="shelf">
+        <div class="shelfhead"><span>Recent</span><button class="more" id="moreBtn">See all<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
+        <div id="cards" class="cards"></div>
+      </aside>
+      <button class="scrollhint" id="scrollHint">Your instances &amp; more versions<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    </div>
 
-  <section id="browse" class="page">
-    <div class="sheet">
-      <div class="sheethead"><h2>Mods</h2><input id="mq" placeholder="Search Modrinth"><span class="hint" id="mtarget"></span></div>
-      <div id="mgrid" class="mods"></div>
+    <div class="library" id="library">
+      <div class="libbar">
+        <h2>Your instances</h2>
+        <button class="newinst" id="newInst"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New Instance</button>
+      </div>
+      <div id="instGrid" class="instgrid"></div>
+      <h2 class="libtitle">Minecraft versions</h2>
+      <div id="homeVersions" class="allgrid"></div>
     </div>
   </section>
 
+  <section id="versions" class="page">
+    <div class="pagehead"><h2>Versions</h2><input id="vq" placeholder="Search versions"></div>
+    <div id="allCards" class="allgrid scroll"></div>
+  </section>
+
+  <section id="mods" class="page">
+    <div class="pagehead"><h2>Mods</h2>
+      <div class="instpick" id="instPick"></div>
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="mq" placeholder="Search compatible mods"></div>
+    </div>
+    <p class="hint modhint" id="modHint"></p>
+    <div id="mgrid" class="mods scroll"></div>
+  </section>
+
   <section id="wardrobe" class="page">
-    <div class="sheet split">
-      <div class="skinbox"><canvas id="skin" width="160" height="320"></canvas></div>
-      <div class="skinside">
-        <h2 id="wName">Not signed in</h2>
-        <p class="hint">PNG skins are uploaded straight to your Minecraft profile.</p>
-        <div class="row">
-          <div class="seg" id="variant"><button data-v="classic" class="on">Classic</button><button data-v="slim">Slim</button></div>
-          <button id="upload" class="btn">Upload skin</button>
+    <div class="wd">
+      <div class="wdleft">
+        <div class="nametag" id="wName">Not signed in</div>
+        <div class="viewer" id="viewer"><button class="editskin" id="editCurrent"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>Edit skin</button></div>
+        <div class="dragnote"><svg viewBox="0 0 24 24"><path d="M5 12h14M5 12l3-3M5 12l3 3M19 12l-3-3M19 12l-3 3"/></svg>Drag to rotate</div>
+      </div>
+      <div class="wdright scroll">
+        <div class="wdhead">
+          <h2>Wardrobe</h2>
+          <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="sq" placeholder="Search skins"></div>
+          <button class="addskin" id="addSkin"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add skin</button>
         </div>
-        <h3>Cape</h3>
-        <div id="capes" class="capes"></div>
+        <button class="sect" data-sect="saved"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>Saved skins</button>
+        <div class="skingrid" id="savedSkins"></div>
       </div>
     </div>
   </section>
 </main>
 
+<div id="pop" class="pop">
+  <label id="popVersion">Version<select id="patch"></select></label>
+  <label id="popLoader">Loader<div class="seg" id="loader"><button data-l="vanilla" class="on">Vanilla</button><button data-l="fabric">Fabric</button></div></label>
+  <label>Memory <b id="mbv"></b><input type="range" id="mb" min="1024" max="16384" step="512"></label>
+  <div class="poprow"><button class="btn" id="mFolder">Open folder</button><button class="btn danger" id="mDelete" hidden>Delete</button></div>
+  <span class="hint" id="buildInfo"></span>
+</div>
 <div id="modal" class="modal"><div class="box" id="modalBox"></div></div>
 <div id="toast" class="toast"></div>
+<script src="blocks.js"></script>
+<script src="skin3d.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

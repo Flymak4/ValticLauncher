@@ -1,81 +1,177 @@
 (() => {
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const go = () => window.go.main.App, rt = () => window.runtime;
-const st = { session: null, settings: { memoryMB: 4096 }, groups: [], notes: {}, group: null, sel: null, loader: 'vanilla', installed: [], busy: false, slot: 0, build: 0 };
+const st = { session: null, settings: { memoryMB: 4096 }, groups: [], releases: [], notes: {}, instances: [], skins: [],
+  target: null, loader: 'vanilla', installed: [], busy: false, slot: 0, build: 0, modInst: null };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
-const strip = html => { const d = document.createElement('div'); d.innerHTML = html || ''; return d.textContent.trim(); };
-const SWATCH = ['#e2603b', '#3c8dde', '#3fae6a', '#c9a227', '#8e5bd6', '#d6457a', '#2fa6a0', '#d97b2b'];
-
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3600); }
-
-// "26.4.1" and "26.4" share group "26.4"; "1.21.4" goes in "1.21".
+const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const LOADERS = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
+const COLORS = ['#3a5bff', '#2fa6a0', '#3fae6a', '#c9a227', '#e2603b', '#d6457a', '#8e5bd6', '#5b6b8a', '#1f2533', '#b5523b'];
+const DROPS = { '26.4': 'Deep Freeze', '26.1': 'Tiny Takeover', '1.21.11': 'Mounts of Mayhem', '1.21.9': 'The Copper Age', '1.21.10': 'The Copper Age',
+  '1.21.6': 'Chase the Skies', '1.21.7': 'Chase the Skies', '1.21.8': 'Chase the Skies', '1.21.5': 'Spring to Life', '1.21.4': 'The Garden Awakens',
+  '1.21.2': 'Bundles of Bravery', '1.21.3': 'Bundles of Bravery', '1.21': 'Tricky Trials', '1.21.1': 'Tricky Trials', '1.20': 'Trails & Tales',
+  '1.19': 'The Wild Update', '1.18': 'Caves & Cliffs: Part II', '1.17': 'Caves & Cliffs: Part I', '1.16': 'Nether Update', '1.15': 'Buzzy Bees',
+  '1.14': 'Village & Pillage', '1.13': 'Update Aquatic', '1.12': 'World of Color', '1.11': 'Exploration Update', '1.10': 'Frostburn Update',
+  '1.9': 'Combat Update', '1.8': 'Bountiful Update', '1.7': 'The Update that Changed the World' };
 const groupKey = id => id.split('.').slice(0, 2).join('.');
+function dropName(v) {
+  if (DROPS[v]) return DROPS[v];
+  if (DROPS[groupKey(v)]) return DROPS[groupKey(v)];
+  const n = st.notes[v] || st.notes[groupKey(v)]; const m = n && /[:–-]\s*([^:–-]+)$/.exec(n.title || '');
+  return m && !/\d/.test(m[1]) ? m[1].trim() : '';
+}
+const artFor = v => { const n = [v, groupKey(v)].map(x => st.notes[x]).find(n => n && n.image); if (n) return n.image; const g = st.groups.find(g => g.key === groupKey(v)); return g && g.image; };
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3800); }
 
 function buildGroups(releases) {
   const map = new Map();
   releases.forEach(v => { const k = groupKey(v.id); if (!map.has(k)) map.set(k, []); map.get(k).push(v); });
-  return [...map.entries()].map(([key, list], i) => {
+  return [...map.entries()].map(([key, list]) => {
     list.sort((a, b) => (b.releaseTime || '').localeCompare(a.releaseTime || ''));
-    const withImg = [key, ...list.map(v => v.id)].map(id => st.notes[id]).find(n => n && n.image);
-    return { key, list, latest: list[0], note: st.notes[key] || st.notes[list[0].id] || withImg, image: withImg && withImg.image, colour: SWATCH[i % SWATCH.length] };
+    const art = [key, ...list.map(v => v.id)].map(id => st.notes[id]).find(n => n && n.image);
+    return { key, list, latest: list[0], image: art && art.image };
   }).sort((a, b) => (b.latest.releaseTime || '').localeCompare(a.latest.releaseTime || ''));
 }
+const groupPatch = g => { const p = load('patch:' + g.key); return g.list.some(v => v.id === p) ? p : g.latest.id; };
+const iconTile = (in_, cls) => `<span class="${cls}" style="background:${esc(in_.color || COLORS[0])}"><img src="${Blocks.icon(in_.icon || 'grass')}" alt=""></span>`;
 
 function setBg(url) {
-  const ls = $$('#bg .layer'), art = $('#sideArt');
+  const ls = $$('#bg .layer');
   if (!url) { ls.forEach(l => l.classList.remove('show')); return; }
   st.slot ^= 1; const l = ls[st.slot], o = ls[st.slot ^ 1];
   const img = new Image(); img.onload = () => { l.style.backgroundImage = `url("${url}")`; l.classList.add('show'); o.classList.remove('show'); }; img.src = url;
 }
 
+// ---------- tabs ----------
 function tab(name) {
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   $$('.page').forEach(p => p.classList.toggle('on', p.id === name));
-  $('.search').style.visibility = name === 'home' ? 'visible' : 'hidden';
-  if (name === 'browse') { $('#mtarget').textContent = st.sel ? `Installs into ${st.sel} with Fabric` : ''; if (!$('#mgrid').children.length) searchMods(); }
-  if (name === 'wardrobe') drawWardrobe();
+  document.documentElement.style.setProperty('--solid', name === 'home' ? 0 : 1);
+  closePop();
+  if (name === 'versions') renderAll();
+  if (name === 'mods') renderModsPage();
+  if (name === 'wardrobe') openWardrobe();
 }
 $$('#tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
+$('#moreBtn').onclick = () => $('#library').scrollIntoView({ behavior: 'smooth' });
+$('#scrollHint').onclick = () => $('#library').scrollIntoView({ behavior: 'smooth' });
+$('#home').addEventListener('scroll', e => document.documentElement.style.setProperty('--solid', Math.min(1, e.target.scrollTop / (e.target.clientHeight * .6))));
 $('#wMin').onclick = () => rt().WindowMinimise();
 $('#wMax').onclick = () => rt().WindowToggleMaximise();
 $('#wClose').onclick = () => rt().Quit();
 
-const isInstalled = v => st.installed.some(i => i === v || i.endsWith('-' + v));
+// ---------- what's selected: a plain version or one of your instances ----------
+function selectVersion(g, version) {
+  const v = version && g.list.some(x => x.id === version) ? version : groupPatch(g);
+  st.target = { kind: 'version', group: g, version: v };
+  store('target', 'v:' + v); afterSelect();
+}
+function selectInstance(in_) { st.target = { kind: 'instance', inst: in_ }; store('target', 'i:' + in_.id); afterSelect(); }
+function afterSelect() { refreshHero(); renderShelf(); renderInstances(); markSelected(); }
+function curVersion() { const t = st.target; return !t ? '' : t.kind === 'version' ? t.version : t.inst.mc; }
 
-function renderCards() {
-  const q = $('#vq').value.trim().toLowerCase(), wrap = $('#cards'); wrap.innerHTML = '';
-  st.groups.filter(g => !q || g.key.includes(q) || g.list.some(v => v.id.includes(q))).forEach(g => {
-    const c = document.createElement('button'); c.className = 'card' + (st.group === g ? ' sel' : '');
-    const n = g.list.length;
-    c.innerHTML = `<div class="pic${g.image ? '' : ' noimg'}" style="${g.image ? `background-image:url('${esc(g.image)}')` : `background:${g.colour}`}">${g.image ? '' : esc(g.key)}</div>
-      <div class="label"><span><b>Minecraft ${esc(g.key)}</b><small>${n > 1 ? `${n} versions · ` : ''}${esc(day(g.latest.releaseTime))}</small></span><span class="go"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/></svg></span></div>`;
-    c.onclick = () => pickGroup(g);
-    c.ondblclick = () => { pickGroup(g); $('#play').click(); };
-    wrap.append(c);
+function refreshHero() {
+  const t = st.target; if (!t) return;
+  const v = curVersion(), installed = st.installed.some(i => i === v || i.endsWith('-' + v));
+  $('#drop').textContent = dropName(v);
+  if (t.kind === 'version') {
+    const r = t.group.list.find(x => x.id === v);
+    $('#heroTitle').textContent = v + (st.loader === 'fabric' ? ' Fabric' : '');
+    $('#heroSub').textContent = r ? 'Released ' + day(r.releaseTime) : '';
+    $('#chips').innerHTML = (st.groups[0] === t.group && v === t.group.latest.id ? '<span class="chip blue">Latest</span>' : '') + (installed ? '<span class="chip">Installed</span>' : '');
+  } else {
+    $('#heroTitle').textContent = t.inst.name;
+    $('#heroSub').textContent = `Minecraft ${t.inst.mc}`;
+    $('#chips').innerHTML = `<span class="chip blue">${LOADERS[t.inst.loader]}</span><span class="chip">Instance</span>`;
+  }
+  setBg(artFor(v));
+  if (!st.busy) $('#playLabel').textContent = 'Launch';
+}
+
+function versionCard(g, sub) {
+  const c = document.createElement('button'); c.className = 'card'; c.dataset.k = 'v:' + g.key;
+  if (g.image) c.style.backgroundImage = `url("${g.image}")`;
+  const v = groupPatch(g);
+  c.innerHTML = `<small>${esc(sub || dropName(v) || 'Minecraft ' + g.key)}</small><b>${esc(v)}</b>`;
+  c.onclick = () => { selectVersion(g); if (!$('#home').classList.contains('on')) tab('home'); $('#home').scrollTo({ top: 0, behavior: 'smooth' }); };
+  c.ondblclick = () => { selectVersion(g); $('#play').click(); };
+  return c;
+}
+function instanceCard(in_) {
+  const c = document.createElement('button'); c.className = 'card'; c.dataset.k = 'i:' + in_.id;
+  const art = artFor(in_.mc); if (art) c.style.backgroundImage = `url("${art}")`;
+  c.innerHTML = `${iconTile(in_, 'ico')}<small>${esc(LOADERS[in_.loader])} · ${esc(in_.mc)}</small><b>${esc(in_.name)}</b>`;
+  c.onclick = () => selectInstance(in_);
+  c.ondblclick = () => { selectInstance(in_); $('#play').click(); };
+  return c;
+}
+function renderShelf() {
+  const wrap = $('#cards'); wrap.innerHTML = '';
+  const items = [...st.instances.slice(0, 1).map(i => ({ i })), ...st.groups.slice(0, 3).map(g => ({ g }))].slice(0, 3);
+  const t = st.target;
+  if (t && !items.some(x => (x.g && t.kind === 'version' && x.g === t.group) || (x.i && t.kind === 'instance' && x.i.id === t.inst.id)))
+    items[items.length - 1] = t.kind === 'version' ? { g: t.group } : { i: t.inst };
+  items.forEach(x => wrap.append(x.g ? versionCard(x.g) : instanceCard(x.i)));
+  markSelected();
+}
+function markSelected() {
+  const t = st.target, key = !t ? '' : t.kind === 'version' ? 'v:' + t.group.key : 'i:' + t.inst.id;
+  $$('[data-k]').forEach(c => c.classList.toggle('sel', c.dataset.k === key));
+}
+function renderInstances() {
+  const g = $('#instGrid'); g.innerHTML = '';
+  if (!st.instances.length) { g.innerHTML = '<p class="empty">No instances yet. Make one to use Forge, Fabric, Quilt or NeoForge with your own mods.</p>'; return; }
+  st.instances.forEach(in_ => {
+    const b = document.createElement('button'); b.className = 'inst'; b.dataset.k = 'i:' + in_.id;
+    b.innerHTML = `${iconTile(in_, 'ico')}<div><b>${esc(in_.name)}</b><small>${esc(LOADERS[in_.loader])} · ${esc(in_.mc)}</small></div>`;
+    b.onclick = () => { selectInstance(in_); $('#home').scrollTo({ top: 0, behavior: 'smooth' }); };
+    b.ondblclick = () => { selectInstance(in_); $('#play').click(); };
+    g.append(b);
   });
+  markSelected();
 }
-$('#vq').oninput = renderCards;
+function renderHomeVersions() { const w = $('#homeVersions'); w.innerHTML = ''; st.groups.forEach(g => w.append(versionCard(g, (g.list.length > 1 ? g.list.length + ' versions · ' : '') + (dropName(g.latest.id) || day(g.latest.releaseTime))))); markSelected(); }
+function renderAll() {
+  const q = $('#vq').value.trim().toLowerCase(), w = $('#allCards'); w.innerHTML = '';
+  st.groups.filter(g => !q || g.list.some(v => v.id.includes(q)) || (dropName(g.latest.id) || '').toLowerCase().includes(q))
+    .forEach(g => w.append(versionCard(g, (g.list.length > 1 ? g.list.length + ' versions · ' : '') + (dropName(g.latest.id) || day(g.latest.releaseTime)))));
+  markSelected();
+}
+$('#vq').oninput = renderAll;
 
-function pickGroup(g, version) {
-  st.group = g;
-  const sel = $('#patch'); sel.innerHTML = g.list.map(v => `<option value="${esc(v.id)}">${esc(v.id)}${isInstalled(v.id) ? '  ✓' : ''}</option>`).join('');
-  sel.value = version && g.list.some(v => v.id === version) ? version : g.latest.id;
-  setBg(g.image); $('#sideArt').style.background = g.image ? '' : g.colour;
-  $('#heroTitle').textContent = 'Minecraft ' + g.key;
-  $('#notes').textContent = g.note ? strip(g.note.text) : '';
-  choose(sel.value);
-  $$('.card').forEach((c, i) => c.classList.toggle('sel', c.querySelector('b').textContent === 'Minecraft ' + g.key));
-}
-function choose(v) {
-  st.sel = v; const r = st.group.list.find(x => x.id === v);
-  $('#heroSub').textContent = [r && 'Released ' + day(r.releaseTime), isInstalled(v) ? 'Installed' : 'Not downloaded yet'].filter(Boolean).join(' · ');
-  if (!st.busy) $('#playLabel').textContent = 'Launch ' + v;
-  try { localStorage.setItem('sel', v); } catch (e) {}
-}
-$('#patch').onchange = e => choose(e.target.value);
-$$('#loader button').forEach(b => b.onclick = () => { st.loader = b.dataset.l; $$('#loader button').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('loader', st.loader); } catch (e) {} });
+// ---------- options popover ----------
+const pop = $('#pop');
+function closePop() { pop.classList.remove('on'); $('#opts').classList.remove('on'); }
+$('#opts').onclick = e => {
+  e.stopPropagation();
+  if (pop.classList.contains('on')) return closePop();
+  const t = st.target; if (!t) return;
+  const isV = t.kind === 'version';
+  $('#popVersion').hidden = !isV; $('#popLoader').hidden = !isV; $('#mDelete').hidden = isV;
+  if (isV) { $('#patch').innerHTML = t.group.list.map(v => `<option value="${esc(v.id)}">${esc(v.id)}</option>`).join(''); $('#patch').value = t.version; }
+  $('#mb').value = st.settings.memoryMB || 4096; $('#mbv').textContent = ($('#mb').value / 1024).toFixed(1) + ' GB';
+  $('#buildInfo').textContent = st.build ? 'Launcher build ' + st.build : '';
+  const r = $('#opts').getBoundingClientRect(); pop.style.left = r.left + 'px'; pop.style.top = '';
+  pop.classList.add('on'); pop.style.top = Math.max(90, r.top - pop.offsetHeight - 10) + 'px'; $('#opts').classList.add('on');
+};
+pop.onclick = e => e.stopPropagation();
+document.addEventListener('click', closePop);
+$('#patch').onchange = e => { const t = st.target; t.version = e.target.value; store('patch:' + t.group.key, t.version); store('target', 'v:' + t.version); refreshHero(); renderShelf(); };
+$$('#loader button').forEach(b => b.onclick = () => { st.loader = b.dataset.l; $$('#loader button').forEach(x => x.classList.toggle('on', x === b)); store('loader', st.loader); refreshHero(); });
+$('#mb').oninput = e => $('#mbv').textContent = (e.target.value / 1024).toFixed(1) + ' GB';
+$('#mb').onchange = e => { st.settings.memoryMB = +e.target.value; go().SaveSettings(st.settings); };
+$('#mFolder').onclick = () => { const t = st.target; t.kind === 'instance' ? go().OpenInstanceFolder(t.inst.id) : go().OpenGameFolder(t.version); };
+$('#mDelete').onclick = () => {
+  const in_ = st.target.inst; closePop();
+  modal(`<h2>Delete ${esc(in_.name)}?</h2><p>It disappears from the launcher. Its folder (worlds and mods) is kept on your PC.</p><div class="row"><button class="btn" id="dNo">Cancel</button><button class="btn danger" id="dYes">Delete</button></div>`);
+  $('#dNo').onclick = closeModal;
+  $('#dYes').onclick = async () => { await go().DeleteInstance(in_.id); closeModal(); await loadInstances(); if (st.groups[0]) selectVersion(st.groups[0]); };
+};
 
+// ---------- launching ----------
 function setProgress(p) {
   const bar = $('#bar2'), fill = $('#bar2 i'), s = $('#status');
   bar.classList.add('on'); s.classList.remove('err');
@@ -83,123 +179,217 @@ function setProgress(p) {
   if (p.total > 0) { bar.classList.remove('sweep'); fill.style.width = Math.round(p.done / p.total * 100) + '%'; }
   else { bar.classList.add('sweep'); fill.style.width = ''; }
 }
-function setBusy(b) { st.busy = b; $('#play').classList.toggle('stop', b); $('#playLabel').textContent = b ? 'Stop' : 'Launch ' + (st.sel || ''); }
+function setBusy(b) { st.busy = b; $('#play').classList.toggle('stop', b); $('#playLabel').textContent = b ? 'Stop' : 'Launch'; }
 function showErr(msg) { $('#bar2').classList.remove('on'); const s = $('#status'); s.classList.add('err'); s.textContent = msg; }
 $('#play').onclick = async () => {
   if (st.busy) { go().Stop(); return; }
   if (!st.session) { login(); return; }
-  if (!st.sel) return;
+  const t = st.target; if (!t) return;
   setBusy(true); setProgress({ stage: 'Preparing Minecraft…', done: 0, total: 0 });
-  const err = await go().Play(st.sel, st.loader === 'fabric');
+  const err = t.kind === 'instance' ? await go().PlayInstance(t.inst.id) : await go().Play(t.version, st.loader === 'fabric');
   if (err) { setBusy(false); showErr(err); }
 };
 
-// ---- Update now button with sparks ----
-const ub = $('#updateBtn');
-let sparkTimer;
-function spark() {
-  const s = document.createElement('i'); s.className = 'spark';
-  const w = ub.offsetWidth, h = ub.offsetHeight, x = Math.random() * w, y = Math.random() * h;
-  const ang = Math.random() * Math.PI * 2, dist = 14 + Math.random() * 22;
-  s.style.left = x + 'px'; s.style.top = y + 'px';
-  s.style.setProperty('--dx', Math.cos(ang) * dist + 'px'); s.style.setProperty('--dy', Math.sin(ang) * dist - 10 + 'px');
-  if (Math.random() < .35) s.style.background = '#ffffff';
-  $('.sparks', ub).append(s); setTimeout(() => s.remove(), 950);
+// ---------- Update now: blue snow on hover (button only exists when an update is ready) ----------
+const ub = $('#updateBtn'); let snowTimer;
+function flake() {
+  const f = document.createElement('i'); f.className = 'flake';
+  const size = 2 + Math.random() * 3, dur = 1.1 + Math.random() * 1.1;
+  f.style.width = f.style.height = size + 'px'; f.style.left = Math.random() * ub.offsetWidth + 'px';
+  f.style.setProperty('--drift', (Math.random() * 14 - 7) + 'px'); f.style.animationDuration = dur + 's';
+  if (Math.random() < .3) f.style.background = '#d6e6ff';
+  $('.snow', ub).append(f); setTimeout(() => f.remove(), dur * 1000 + 50);
 }
-ub.onmouseenter = () => { for (let i = 0; i < 6; i++) spark(); sparkTimer = setInterval(() => { spark(); spark(); }, 70); };
-ub.onmouseleave = () => clearInterval(sparkTimer);
-ub.onclick = async () => {
-  const msg = await go().InstallUpdate();
-  if (msg) toast(msg); else { $('.ulabel', ub).textContent = 'Updating…'; ub.disabled = true; }
-};
+ub.onmouseenter = () => { for (let i = 0; i < 4; i++) setTimeout(flake, i * 60); snowTimer = setInterval(flake, 90); };
+ub.onmouseleave = () => clearInterval(snowTimer);
+ub.onclick = async () => { const msg = await go().InstallUpdate(); if (msg) toast(msg); else { $('.ulabel', ub).textContent = 'Updating…'; ub.disabled = true; } };
 
-// ---- mods ----
+// ---------- New Instance ----------
+$('#newInst').onclick = () => {
+  const d = { name: '', mc: st.releases[0] ? st.releases[0].id : '', loader: 'fabric', icon: Blocks.names[Math.floor(Math.random() * Blocks.names.length)], color: COLORS[Math.floor(Math.random() * COLORS.length)] };
+  modal(`<div class="mhead"><h2>New instance</h2><button class="x" id="niX"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="ni">
+      <div class="niprev"><span class="big" id="niBig"><img id="niImg" alt=""></span><b id="niName">New instance</b></div>
+      <div>
+        <label class="field">Name<input type="text" id="niN" maxlength="40" placeholder="My modpack"></label>
+        <label class="field">Minecraft version<select id="niV">${st.releases.map(v => `<option>${esc(v.id)}</option>`).join('')}</select></label>
+        <div class="field">Loader<div class="seg" id="niL">${Object.entries(LOADERS).map(([k, n]) => `<button data-l="${k}">${n}</button>`).join('')}</div></div>
+        <div class="field">Picture<div class="icons" id="niI">${Blocks.names.map(n => `<button data-i="${n}" title="${n}"><img src="${Blocks.icon(n)}" alt=""></button>`).join('')}</div></div>
+        <div class="field">Background<div class="colors" id="niC">${COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}<button class="btn" id="niR">Random</button></div></div>
+      </div>
+    </div>
+    <div class="row"><button class="btn" id="niCancel">Cancel</button><button class="btn blue" id="niOk">Create instance</button></div>`, 'wide');
+  const sync = () => {
+    $('#niBig').style.background = d.color; $('#niImg').src = Blocks.icon(d.icon); $('#niName').textContent = d.name || 'New instance';
+    $$('#niL button').forEach(b => b.classList.toggle('on', b.dataset.l === d.loader));
+    $$('#niI button').forEach(b => b.classList.toggle('on', b.dataset.i === d.icon));
+    $$('#niC .sw').forEach(b => b.classList.toggle('on', b.dataset.c === d.color));
+  };
+  $('#niV').value = d.mc; sync();
+  $('#niN').oninput = e => { d.name = e.target.value; sync(); };
+  $('#niV').onchange = e => d.mc = e.target.value;
+  $$('#niL button').forEach(b => b.onclick = () => { d.loader = b.dataset.l; sync(); });
+  $$('#niI button').forEach(b => b.onclick = () => { d.icon = b.dataset.i; sync(); });
+  $$('#niC .sw').forEach(b => b.onclick = () => { d.color = b.dataset.c; sync(); });
+  $('#niR').onclick = () => { d.color = '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'); sync(); };
+  $('#niX').onclick = $('#niCancel').onclick = closeModal;
+  $('#niOk').onclick = async () => {
+    try { const in_ = await go().CreateInstance(d.name, d.mc, d.loader, d.icon, d.color); closeModal(); await loadInstances(); selectInstance(st.instances.find(x => x.id === in_.id) || in_); $('#home').scrollTo({ top: 0, behavior: 'smooth' }); toast(`${in_.name} is ready. It installs when you first launch it.`); }
+    catch (e) { toast(String(e)); }
+  };
+  setTimeout(() => $('#niN').focus(), 50);
+};
+async function loadInstances() { try { st.instances = await go().ListInstances() || []; } catch (e) { st.instances = []; } renderInstances(); renderShelf(); }
+
+// ---------- Mods: only for modded instances, only compatible results ----------
+function renderModsPage() {
+  const modded = st.instances.filter(i => i.loader !== 'vanilla');
+  const pick = $('#instPick'); pick.innerHTML = '';
+  if (!modded.length) { $('#modHint').textContent = 'Mods go into an instance. Make a Fabric, Quilt, Forge or NeoForge instance on the Home page first.'; $('#mgrid').innerHTML = ''; return; }
+  if (!st.modInst || !modded.some(i => i.id === st.modInst.id)) st.modInst = (st.target && st.target.kind === 'instance' && st.target.inst.loader !== 'vanilla') ? st.target.inst : modded[0];
+  modded.forEach(in_ => { const b = document.createElement('button'); b.className = 'pickchip' + (in_.id === st.modInst.id ? ' on' : ''); b.innerHTML = `${iconTile(in_, 'mini')}${esc(in_.name)}`; b.onclick = () => { st.modInst = in_; renderModsPage(); }; pick.append(b); });
+  $('#modHint').textContent = `Showing mods that work with ${LOADERS[st.modInst.loader]} on Minecraft ${st.modInst.mc}. Downloads go straight into ${st.modInst.name}'s mods folder.`;
+  searchMods();
+}
 let mt; $('#mq').oninput = () => { clearTimeout(mt); mt = setTimeout(searchMods, 350); };
 async function searchMods() {
-  const grid = $('#mgrid'); grid.innerHTML = '<p class="hint">Searching…</p>';
+  const in_ = st.modInst; if (!in_) return;
+  const grid = $('#mgrid'); grid.innerHTML = '<p class="hint">Searching Modrinth…</p>';
+  let have = []; try { have = await go().InstalledMods(in_.id) || []; } catch (e) {}
   try {
-    const hits = await go().SearchMods($('#mq').value, st.sel || '');
+    const hits = await go().SearchModsFor($('#mq').value, in_.mc, in_.loader);
     grid.innerHTML = '';
     (hits || []).forEach(h => {
       const d = document.createElement('div'); d.className = 'mod';
-      d.innerHTML = `<img src="${esc(h.Icon)}" alt=""><div><b>${esc(h.Title)}</b><p>${esc(h.Description)}</p></div><button class="btn">Install</button>`;
-      d.querySelector('button').onclick = async e => {
-        e.target.textContent = 'Installing…';
-        try { const f = await go().InstallMod(h.ID, st.sel); e.target.textContent = 'Installed'; toast(f + ' added'); }
-        catch (err) { e.target.textContent = 'Install'; toast(String(err)); }
+      const got = have.includes(h.ID);
+      d.innerHTML = `${h.Icon ? `<img src="${esc(h.Icon)}" alt="">` : '<span class="noicon"></span>'}<div><b>${esc(h.Title)}</b><p>${esc(h.Description)}</p><small>${(h.Downloads / 1e6 >= 1 ? (h.Downloads / 1e6).toFixed(1) + 'M' : Math.round(h.Downloads / 1e3) + 'K')} downloads</small></div>
+        <button class="dl${got ? ' done' : ''}"${got ? ' disabled' : ''}>${got ? 'Installed' : '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download'}</button>`;
+      const btn = d.querySelector('.dl');
+      btn.onclick = async () => {
+        btn.disabled = true; btn.textContent = 'Downloading…';
+        try { const files = await go().InstallModTo(h.ID, in_.id); btn.classList.add('done'); btn.textContent = 'Installed'; toast(files.length > 1 ? `${h.Title} + ${files.length - 1} required mod${files.length > 2 ? 's' : ''} added` : `${h.Title} added to ${in_.name}`); }
+        catch (e) { btn.disabled = false; btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download'; toast(String(e)); }
       };
       grid.append(d);
     });
-    if (!hits || !hits.length) grid.innerHTML = `<p class="hint">No Fabric mods for ${esc(st.sel)} match that.</p>`;
-  } catch (e) { grid.innerHTML = '<p class="hint">Couldn\'t reach Modrinth.</p>'; }
+    if (!hits || !hits.length) grid.innerHTML = `<p class="hint">No ${LOADERS[in_.loader]} mods for ${esc(in_.mc)} match that.</p>`;
+  } catch (e) { grid.innerHTML = `<p class="hint">${esc(String(e).includes('vanilla') ? e : "Couldn't reach Modrinth.")}</p>`; }
 }
 
-// ---- account / settings ----
-function modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.add('on'); }
-function closeModal() { $('#modal').classList.remove('on'); }
+// ---------- account ----------
+function modal(html, cls) { const b = $('#modalBox'); b.className = 'box' + (cls ? ' ' + cls : ''); b.innerHTML = html; $('#modal').classList.add('on'); }
+function closeModal() { $('#modal').classList.remove('on'); if (editViewer) { editViewer.destroy(); editViewer = null; } }
 $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 async function login() {
   try {
     const d = await go().StartLogin();
-    modal(`<h2>Sign in</h2><p>Enter this code on Microsoft's page. Your password stays with Microsoft.</p><div class="code">${esc(d.user_code)}</div><div class="row"><button class="btn" id="mOpen">Open page again</button><button class="btn" id="mCancel">Cancel</button></div>`);
+    modal(`<h2>Sign in with Microsoft</h2><p>Enter this code on Microsoft's page. Your password stays with Microsoft.</p><div class="code">${esc(d.user_code)}</div><div class="row"><button class="btn" id="mOpen">Open page again</button><button class="btn" id="mCancel">Cancel</button></div>`);
     $('#mOpen').onclick = () => go().OpenURL(d.verification_uri); $('#mCancel').onclick = closeModal;
     go().OpenURL(d.verification_uri);
   } catch (e) { toast(String(e)); }
 }
-const imgCache = {};
-function skinImg(url) { return imgCache[url] || (imgCache[url] = new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = url; })); }
 function applySession(s) {
-  st.session = s; $('#acctName').textContent = s ? s.name : 'Sign in';
+  st.session = s; $('#acct').title = s ? s.name : 'Sign in';
   const x = $('#acctHead').getContext('2d'); x.clearRect(0, 0, 8, 8);
-  if (s && s.skin) skinImg(s.skin).then(img => { x.imageSmoothingEnabled = false; x.drawImage(img, 8, 8, 8, 8, 0, 0, 8, 8); x.drawImage(img, 40, 8, 8, 8, 0, 0, 8, 8); }).catch(() => {});
-  if ($('#wardrobe').classList.contains('on')) drawWardrobe();
+  if (s && s.skin) { const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => { x.imageSmoothingEnabled = false; x.drawImage(img, 8, 8, 8, 8, 0, 0, 8, 8); x.drawImage(img, 40, 8, 8, 8, 0, 0, 8, 8); }; img.src = s.skin; }
+  if ($('#wardrobe').classList.contains('on')) openWardrobe();
 }
 $('#acct').onclick = () => {
   if (!st.session) return login();
-  modal(`<h2>${esc(st.session.name)}</h2><p>Signed in with Microsoft.</p><div class="row"><button class="btn" id="mOut">Sign out</button><button class="btn" id="mClose">Close</button></div>`);
+  modal(`<h2>${esc(st.session.name)}</h2><p>Signed in with Microsoft.</p><div class="row"><button class="btn" id="mOut">Sign out</button><button class="btn blue" id="mClose">Close</button></div>`);
   $('#mClose').onclick = closeModal; $('#mOut').onclick = async () => { await go().SignOut(); applySession(null); closeModal(); };
 };
-function settings() {
-  const mb = st.settings.memoryMB || 4096;
-  modal(`<h2>Settings</h2><p>Memory for Minecraft: <b id="mbv">${(mb / 1024).toFixed(1)} GB</b></p><input class="slider" id="mb" type="range" min="1024" max="16384" step="512" value="${mb}"><p class="hint">Ember build ${st.build || 'dev'} · updates install automatically</p><div class="row"><button class="btn" id="mFolder">Open game folder</button><button class="btn sel" id="mSave">Save</button></div>`);
-  $('#mb').oninput = e => $('#mbv').textContent = (e.target.value / 1024).toFixed(1) + ' GB';
-  $('#mFolder').onclick = () => go().OpenGameFolder(st.sel);
-  $('#mSave').onclick = async () => { st.settings.memoryMB = +$('#mb').value; await go().SaveSettings(st.settings); closeModal(); };
-}
-$('#gear').onclick = settings; $('#gearRail').onclick = settings;
 
-// ---- wardrobe ----
-async function drawWardrobe() {
-  const s = st.session, c = $('#skin'), x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height);
+// ---------- Wardrobe ----------
+let mainViewer = null, editViewer = null;
+const activeCape = () => { const s = st.session; const c = s && s.capes.find(c => c.active); return c ? c.url : null; };
+async function openWardrobe() {
+  const s = st.session;
   $('#wName').textContent = s ? s.name : 'Not signed in';
-  const capes = $('#capes'); capes.innerHTML = '';
-  if (!s) { capes.innerHTML = '<p class="hint">Sign in to see your skin and capes.</p>'; return; }
-  $$('#variant button').forEach(b => b.classList.toggle('on', b.dataset.v === (s.variant || 'classic').toLowerCase()));
-  try {
-    const img = await skinImg(s.skin); x.imageSmoothingEnabled = false; const k = 10, big = img.height >= 64;
-    const part = (sx, sy, w, h, dx, dy) => x.drawImage(img, sx, sy, w, h, dx * k, dy * k, w * k, h * k);
-    const arm = (s.variant || '').toLowerCase() === 'slim' ? 3 : 4;
-    part(8, 8, 8, 8, 4, 0); part(20, 20, 8, 12, 4, 8); part(44, 20, arm, 12, 4 - arm, 8); part(big ? 36 : 44, big ? 52 : 20, arm, 12, 12, 8);
-    part(4, 20, 4, 12, 4, 20); part(big ? 20 : 4, big ? 52 : 20, 4, 12, 8, 20); part(40, 8, 8, 8, 4, 0);
-    if (big) { part(20, 36, 8, 12, 4, 8); part(44, 36, arm, 12, 4 - arm, 8); part(52, 52, arm, 12, 12, 8); part(4, 36, 4, 12, 4, 20); part(4, 52, 4, 12, 8, 20); }
-  } catch (e) {}
-  const add = (label, id, on, url) => {
-    const b = document.createElement('button'); b.className = 'cape' + (on ? ' on' : ''); b.innerHTML = '<canvas width="10" height="16"></canvas>' + esc(label);
-    b.onclick = () => go().SetCape(id).catch(e => toast(String(e))); capes.append(b);
-    if (url) skinImg(url).then(im => { const cx = b.querySelector('canvas').getContext('2d'); cx.imageSmoothingEnabled = false; cx.drawImage(im, 1, 1, 10, 16, 0, 0, 10, 16); }).catch(() => {});
-  };
-  add('None', '', !s.capes.some(k => k.active));
-  s.capes.forEach(k => add(k.alias, k.id, k.active, k.url));
+  try { st.skins = await go().ListSkins() || []; } catch (e) { st.skins = []; }
+  const active = st.skins.find(k => k.active);
+  const skin = s && s.skin ? s.skin : active && active.data;
+  const slim = s ? (s.variant || '').toLowerCase() === 'slim' : active && active.variant === 'slim';
+  if (!mainViewer) mainViewer = Skin3D.create($('#viewer'), { skin, slim, cape: activeCape(), scale: 11, drag: true, yaw: -24 });
+  else mainViewer.set({ skin, slim, cape: activeCape() });
+  renderSkins();
 }
-$$('#variant button').forEach(b => b.onclick = () => $$('#variant button').forEach(x => x.classList.toggle('on', x === b)));
-$('#upload').onclick = async () => { try { const msg = await go().PickSkin($('#variant .on').dataset.v); toast(msg || 'Skin updated'); } catch (e) { toast(String(e)); } };
+function renderSkins() {
+  const q = $('#sq').value.trim().toLowerCase(), g = $('#savedSkins'); g.innerHTML = '';
+  const list = st.skins.filter(k => !q || k.name.toLowerCase().includes(q));
+  if (!list.length) { g.innerHTML = `<p class="empty">${st.skins.length ? 'No skins match that.' : 'No saved skins yet. Use Add skin to upload a PNG.'}</p>`; return; }
+  list.forEach(k => {
+    const c = document.createElement('div'); c.className = 'skincard' + (k.active ? ' active' : '');
+    c.innerHTML = `${k.active ? '<span class="tick"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>' : ''}<div class="mini3d"></div><span class="cap">${esc(k.name)}</span>
+      <div class="act">${k.active ? '' : '<button class="use">Use</button>'}<button class="ed">Edit</button></div>`;
+    g.append(c);
+    Skin3D.create($('.mini3d', c), { skin: k.data, slim: k.variant === 'slim', scale: 6, still: true, yaw: -24, pitch: -4 });
+    const use = $('.use', c); if (use) use.onclick = () => applySkin(k.id, k.data, k.variant, currentCapeId(), use);
+    $('.ed', c).onclick = () => editSkin(k);
+  });
+}
+$('#sq').oninput = renderSkins;
+$$('.sect').forEach(b => b.onclick = () => b.classList.toggle('closed'));
+const currentCapeId = () => { const s = st.session; const c = s && s.capes.find(c => c.active); return c ? c.id : ''; };
+async function applySkin(id, data, variant, capeId, btn) {
+  if (!st.session) { login(); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Applying…'; }
+  try { await go().ApplySkin(id, data, variant, capeId); toast('Skin updated'); await openWardrobe(); }
+  catch (e) { toast(String(e)); if (btn) { btn.disabled = false; btn.textContent = 'Use'; } }
+}
+$('#addSkin').onclick = async () => {
+  try { const data = await go().PickSkinFile(); if (!data) return; editSkin({ id: '', name: '', variant: 'classic', data }, true); }
+  catch (e) { toast(String(e)); }
+};
+$('#editCurrent').onclick = e => {
+  e.stopPropagation();
+  const active = st.skins.find(k => k.active) || st.skins[0];
+  if (active) editSkin(active); else $('#addSkin').click();
+};
 
-// ---- boot ----
+// Edit skin window, laid out like Modrinth's: preview left, texture / arm style / cape right.
+function editSkin(k, isNew) {
+  const d = { id: k.id, name: k.name, variant: k.variant === 'slim' ? 'slim' : 'classic', data: k.data, cape: currentCapeId() };
+  const capes = st.session ? st.session.capes : [];
+  modal(`<div class="mhead"><h2>${isNew ? 'Add skin' : 'Editing skin'}</h2><button class="x" id="esX"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="es">
+      <div><div class="viewer" id="esView"></div><div class="dragnote"><svg viewBox="0 0 24 24"><path d="M5 12h14M5 12l3-3M5 12l3 3M19 12l-3-3M19 12l-3 3"/></svg>Drag to rotate</div></div>
+      <div>
+        <h3>Name</h3><label class="field"><input type="text" id="esN" maxlength="32" placeholder="My skin" value="${esc(d.name)}"></label>
+        <h3>Texture</h3><button class="btn" id="esTex"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>Replace texture</button>
+        <h3 style="margin-top:16px">Arm style</h3>
+        <div class="radios"><button class="radio" data-v="classic"><i></i>Wide</button><button class="radio" data-v="slim"><i></i>Slim</button></div>
+        <h3 style="margin-top:16px">Cape</h3>
+        <div class="capegrid" id="esCapes"><button data-c="" class="none-b"><span class="none"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>None</span></button>${capes.map(c => `<button data-c="${esc(c.id)}" title="${esc(c.alias)}"><canvas width="10" height="16"></canvas></button>`).join('')}</div>
+        ${capes.length ? '' : `<p class="hint" style="margin-top:8px">${st.session ? 'This account has no capes.' : 'Sign in to see your capes.'}</p>`}
+      </div>
+    </div>
+    <div class="esfoot"><button class="btn" id="esCancel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Cancel</button><button class="btn blue" id="esSave"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>Save skin</button></div>`, 'skin');
+  const capeUrl = id => { const c = capes.find(c => c.id === id); return c ? c.url : null; };
+  editViewer = Skin3D.create($('#esView'), { skin: d.data, slim: d.variant === 'slim', cape: capeUrl(d.cape), scale: 10, drag: true });
+  capes.forEach((c, i) => { const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => { const cx = $$('#esCapes canvas')[i].getContext('2d'); cx.imageSmoothingEnabled = false; cx.drawImage(img, 1, 1, 10, 16, 0, 0, 10, 16); }; img.src = c.url; });
+  const sync = () => { $$('.radio').forEach(r => r.classList.toggle('on', r.dataset.v === d.variant)); $$('#esCapes button').forEach(b => b.classList.toggle('on', b.dataset.c === d.cape)); };
+  sync();
+  $$('.radio').forEach(r => r.onclick = () => { d.variant = r.dataset.v; editViewer.set({ slim: d.variant === 'slim' }); sync(); });
+  $$('#esCapes button').forEach(b => b.onclick = () => { d.cape = b.dataset.c; editViewer.set({ cape: capeUrl(d.cape) }); sync(); });
+  $('#esTex').onclick = async () => { try { const data = await go().PickSkinFile(); if (data) { d.data = data; editViewer.set({ skin: data }); } } catch (e) { toast(String(e)); } };
+  $('#esX').onclick = $('#esCancel').onclick = closeModal;
+  $('#esSave').onclick = async () => {
+    const btn = $('#esSave'); btn.disabled = true; btn.lastChild.textContent = 'Saving…';
+    try {
+      const saved = await go().SaveSkin(d.id, $('#esN').value.trim(), d.variant, d.data);
+      if (st.session) await go().ApplySkin(saved.id, d.data, d.variant, d.cape);
+      closeModal(); toast(st.session ? 'Skin saved and applied' : 'Skin saved. Sign in to apply it.'); openWardrobe();
+    } catch (e) { toast(String(e)); btn.disabled = false; btn.lastChild.textContent = 'Save skin'; }
+  };
+}
+
+// ---------- boot ----------
 async function init() {
   rt().EventsOn('update', u => {
-    if (u.stage === 'downloading') toast(`Updating Ember to build ${u.build}…`);
+    if (u.stage === 'downloading') toast(`Updating to build ${u.build}…`);
     if (u.stage === 'restarting') toast('Installing update, restarting…');
-    if (u.stage === 'ready') { ub.hidden = false; ub.title = `Ember build ${u.build} is ready`; }
+    if (u.stage === 'ready') { ub.hidden = false; ub.title = `Build ${u.build} is ready`; }
     if (u.stage === 'failed') { toast('Update failed: ' + u.error); ub.disabled = false; $('.ulabel', ub).textContent = 'Update now'; }
   });
   rt().EventsOn('progress', setProgress);
@@ -209,14 +399,16 @@ async function init() {
   rt().EventsOn('login', r => { closeModal(); if (r.error) toast(r.error); else applySession(r.session); });
   try { st.build = await go().BuildNumber(); } catch (e) {}
   const b = await go().Boot(); st.settings = b.settings; st.installed = b.installed || []; applySession(b.session); setBusy(b.busy);
-  try { const l = localStorage.getItem('loader'); if (l) $(`#loader [data-l="${l}"]`).click(); } catch (e) {}
+  if (load('loader') === 'fabric') { st.loader = 'fabric'; $$('#loader button').forEach(x => x.classList.toggle('on', x.dataset.l === 'fabric')); }
   const [m, a] = await Promise.allSettled([go().Versions(), go().Art()]);
   if (a.status === 'fulfilled') (a.value || []).forEach(e => { if (e.version && !st.notes[e.version]) st.notes[e.version] = e; });
-  if (m.status === 'fulfilled') st.groups = buildGroups(m.value.versions.filter(v => v.type === 'release'));
-  renderCards();
-  let want = null; try { want = localStorage.getItem('sel'); } catch (e) {}
-  const g = st.groups.find(g => g.list.some(v => v.id === want)) || st.groups[0];
-  if (g) pickGroup(g, want);
+  if (m.status === 'fulfilled') { st.releases = m.value.versions.filter(v => v.type === 'release').sort((x, y) => (y.releaseTime || '').localeCompare(x.releaseTime || '')); st.groups = buildGroups(st.releases); }
+  await loadInstances();
+  renderHomeVersions();
+  const want = load('target') || '';
+  const inst = want.startsWith('i:') && st.instances.find(i => i.id === want.slice(2));
+  if (inst) selectInstance(inst);
+  else { const v = want.slice(2); const g = st.groups.find(g => g.list.some(x => x.id === v)) || st.groups[0]; if (g) selectVersion(g, v); }
   if (m.status !== 'fulfilled') showErr('Couldn\'t load the version list. Check your connection.');
 }
 window.addEventListener('DOMContentLoaded', () => (window.go ? Promise.resolve() : new Promise(r => setTimeout(r, 200))).then(init));
