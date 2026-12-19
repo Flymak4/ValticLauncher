@@ -191,8 +191,8 @@ func (a *App) Play(version string, fabric bool) string {
 			if id, err = core.InstallFabric(version); err != nil {
 				return err
 			}
-			a.emit("progress", map[string]any{"stage": "Adding world sharing…", "done": 0, "total": 0})
-			core.EnsureMods(filepath.Join(core.GameDir(id), "mods"), version, "fabric", "e4mc")
+			a.emit("progress", map[string]any{"stage": "Adding world sharing & voice chat…", "done": 0, "total": 0})
+			core.EnsureMods(filepath.Join(core.GameDir(id), "mods"), version, "fabric", "e4mc", "simple-voice-chat")
 		}
 		core.SetLaunchMC(version)
 		return core.Launch(ctx, id, s, core.LoadSettings(), a.emit)
@@ -211,8 +211,8 @@ func (a *App) PlayInstance(instanceID string) string {
 			return err
 		}
 		if in.Loader != "vanilla" {
-			a.emit("progress", map[string]any{"stage": "Adding world sharing…", "done": 0, "total": 0})
-			core.EnsureMods(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, "e4mc")
+			a.emit("progress", map[string]any{"stage": "Adding world sharing & voice chat…", "done": 0, "total": 0})
+			core.EnsureMods(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, "e4mc", "simple-voice-chat")
 		}
 		core.SetLaunchMC(in.MC)
 		in.Played = time.Now().Unix()
@@ -484,3 +484,24 @@ func errStr(err error) string {
 	}
 	return ""
 }
+
+// ---- groups & calls ----
+
+func (a *App) Groups() ([]core.Group, error) { return core.ListGroups() }
+func (a *App) CreateGroup(name string, members []string) (string, error) {
+	return core.CreateGroup(name, members)
+}
+func (a *App) AddToGroup(gid, uid string) string { return errStr(core.AddToGroup(gid, uid)) }
+func (a *App) LeaveGroup(gid string) string      { return errStr(core.LeaveGroup(gid)) }
+func (a *App) GroupMessages(gid string, after int64) ([]core.Message, error) {
+	return core.GroupMessages(gid, after)
+}
+func (a *App) SendGroupMessage(gid, body string) string {
+	return errStr(core.SendGroupMessage(gid, body))
+}
+func (a *App) SendSignal(to, room, kind, payload string) string {
+	return errStr(core.SendSignal(to, room, kind, payload))
+}
+func (a *App) PollSignals() ([]core.Signal, error) { return core.PollSignals() }
+func (a *App) SetCallRoom(room string)             { core.SetCallRoom(room) }
+func (a *App) MyID() string                        { return core.MyID() }
