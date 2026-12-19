@@ -134,7 +134,7 @@ fn cape_texture(url: &str) -> Option<Arc<RenderImage>> {
         return None;
     }
     let pixels: Vec<[u8; 4]> = picture.pixels().map(|pixel| pixel.0).collect();
-    Some(art::bake(&pixels, width, height, 2., 1.))
+    Some(art::bake(&pixels, width as usize, height as usize, 2., 1.))
 }
 
 fn load_capes() -> Result<Vec<Cape>, String> {
