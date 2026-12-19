@@ -56,7 +56,7 @@ func CheckUpdate() (*Update, error) {
 			continue
 		}
 		for _, a := range r.Assets {
-			if strings.EqualFold(a.Name, "ValticLauncher.exe") {
+			if strings.EqualFold(a.Name, "Ember.exe") || strings.EqualFold(a.Name, "ValticLauncher.exe") {
 				best = &Update{n, a.URL}
 			}
 		}
