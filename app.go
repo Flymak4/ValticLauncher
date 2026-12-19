@@ -51,6 +51,7 @@ func (a *App) safe() *core.Session {
 
 func (a *App) Versions() (*core.Manifest, error) { return core.FetchManifest() }
 func (a *App) Art() ([]core.Art2, error)         { return core.PatchNoteArt() }
+func (a *App) News() ([]core.Art2, error)        { return core.NewsArt() }
 
 func (a *App) SaveSettings(s core.Settings) { core.SaveSettings(s) }
 
