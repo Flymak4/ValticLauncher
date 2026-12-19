@@ -39,6 +39,7 @@ const noteArt = v => { const n = [v, groupKey(v)].map(x => st.notes[x]).find(n =
 const localKey = v => { const idx = st.art || {}; if (idx[v]) return v; const d = dropName(v);
   const same = Object.keys(idx).find(k => groupKey(k) === groupKey(v) && dropName(k) === d); return same || (idx[groupKey(v)] && dropName(groupKey(v)) === d ? groupKey(v) : ''); };
 const localArt = (v, kind) => { const k = localKey(v); return k && (st.art[k] || []).includes(kind) ? `art/${k.replace(/\./g, '_')}-${kind}.webp` : ''; };
+const OLDBLOCK = { '1.11': 'obsidian', '1.10': 'ice', '1.9': 'stone', '1.8': 'planks' };
 const artFor = v => localArt(v, 'wide') || keyArt(v) || noteArt(v);
 // CSS background with fallback: if the key art fails to load, the screenshot underneath shows.
 // One <img> per card (bundled art first; web art only if none is bundled),
@@ -125,7 +126,8 @@ function versionCard(g, sub, kind) {
   const c = document.createElement('button'); c.className = 'card'; c.dataset.k = 'v:' + g.key;
   const v = groupPatch(g);
   c.innerHTML = `<small>${esc(sub || dropName(v) || 'Minecraft ' + g.key)}</small><b>${esc(v)}</b>`;
-  setArt(c, artList(g.latest.id, kind));
+  const list = artList(g.latest.id, kind);
+  if (list.length) setArt(c, list); else { c.classList.add('noart'); c.insertAdjacentHTML('afterbegin', `<img class="ph" src="${Blocks.icon(OLDBLOCK[g.key] || 'grass')}" alt="">`); }
   c.onclick = () => { selectVersion(g); if (!$('#home').classList.contains('on')) tab('home'); $('#home').scrollTo({ top: 0, behavior: 'smooth' }); };
   c.ondblclick = () => { selectVersion(g); $('#play').click(); };
   return c;
@@ -163,11 +165,11 @@ function renderInstances() {
   });
   markSelected();
 }
-function renderHomeVersions() { const w = $('#homeVersions'); w.innerHTML = ''; st.groups.forEach(g => w.append(versionCard(g, (g.list.length > 1 ? g.list.length + ' versions · ' : '') + (dropName(g.latest.id) || day(g.latest.releaseTime)), 'tall'))); markSelected(); }
+function renderHomeVersions() { const w = $('#homeVersions'); w.innerHTML = ''; st.groups.forEach(g => w.append(versionCard(g, dropName(g.latest.id) || day(g.latest.releaseTime), 'tall'))); markSelected(); }
 function renderAll() {
   const q = $('#vq').value.trim().toLowerCase(), w = $('#allCards'); w.innerHTML = '';
   st.groups.filter(g => !q || g.list.some(v => v.id.includes(q)) || (dropName(g.latest.id) || '').toLowerCase().includes(q))
-    .forEach(g => w.append(versionCard(g, (g.list.length > 1 ? g.list.length + ' versions · ' : '') + (dropName(g.latest.id) || day(g.latest.releaseTime)), 'tall')));
+    .forEach(g => w.append(versionCard(g, dropName(g.latest.id) || day(g.latest.releaseTime), 'tall')));
   markSelected();
 }
 $('#vq').oninput = renderAll;
