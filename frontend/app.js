@@ -45,12 +45,11 @@ function renderCards() {
   const list = st.art.filter(a => a.type === 'release' || a.type === 'snapshot').filter(a => !seen.has(a.version) && seen.add(a.version)).slice(0, 14);
   list.forEach(a => {
     const c = document.createElement('button'); c.className = 'card'; c.dataset.v = a.version;
-    c.style.backgroundImage = `url("${a.image}")`;
-    c.innerHTML = `<b>${a.version}</b><small>${a.type === 'snapshot' ? 'Snapshot' : 'Release'}</small>`;
+    c.innerHTML = `<i style="background-image:url('${a.image}')"></i><span><b>${a.version}</b><small>${a.type === 'snapshot' ? 'Snapshot' : 'Release'}</small></span>`;
     c.onclick = () => select(a.version); wrap.append(c);
   });
   if (!list.length && st.manifest) st.manifest.versions.filter(v => v.type === 'release').slice(0, 10).forEach(v => {
-    const c = document.createElement('button'); c.className = 'card'; c.dataset.v = v.id; c.innerHTML = `<b>${v.id}</b><small>Release</small>`; c.onclick = () => select(v.id); wrap.append(c);
+    const c = document.createElement('button'); c.className = 'card'; c.dataset.v = v.id; c.innerHTML = `<i></i><span><b>${v.id}</b><small>Release</small></span>`; c.onclick = () => select(v.id); wrap.append(c);
   });
 }
 
@@ -183,7 +182,7 @@ $('#upload').onclick = async () => {
 async function init() {
   rt().EventsOn('progress', setProgress);
   rt().EventsOn('running', () => { $('#bar2').classList.remove('on'); $('#status').textContent = 'Game running.'; });
-  rt().EventsOn('exited', () => { setBusy(false); $('#bar2').classList.remove('on'); if (!$('#status').classList.contains('err')) $('#status').textContent = ''; });
+  rt().EventsOn('exited', () => { setBusy(false); $('#bar2').classList.remove('on'); if (!$('#status').classList.contains('err')) $('#status').textContent = 'Ready'; });
   rt().EventsOn('error', m => { setBusy(false); showErr(m); });
   rt().EventsOn('login', r => { if (r.error) { closeModal(); toast(r.error); } else { applySession(r.session); closeModal(); } });
   const b = await go().Boot(); st.settings = b.settings; st.installed = b.installed || []; applySession(b.session); setBusy(b.busy);
