@@ -26,11 +26,13 @@ jobs:
           npm pack @fontsource/poppins@5.3.1 --silent
           for f in *.tgz; do mkdir "${f%.tgz}"; tar xzf "$f" -C "${f%.tgz}" --strip-components=1; done
           cp */files/poppins-latin-{400,500,600,700}-normal.woff2 "$GITHUB_WORKSPACE/frontend/fonts/"
-      - name: Fetch official update art
+      - name: App icon and official update art
         shell: bash
         run: |
           mkdir -p frontend/art
-          python -m pip install --quiet pillow && python tools/fetch_art.py || echo '{}' > frontend/art/index.json
+          python -m pip install --quiet pillow
+          python tools/make_icon.py
+          python tools/fetch_art.py || echo '{}' > frontend/art/index.json
       - name: Resolve modules
         run: go mod tidy
       - name: Test core
