@@ -22,6 +22,16 @@ type App struct {
 	busy         bool
 	pending      string // downloaded update waiting for the game to close
 	pendingBuild int
+
+	hotkey     bool
+	overlay    bool
+	saveW      int
+	saveH      int
+	saveX      int
+	saveY      int
+	overlayMu  sync.Mutex
+	names      map[string]string
+	seenUnread map[string]int
 }
 
 func NewApp() *App { return &App{} }
@@ -33,6 +43,9 @@ func (a *App) startup(ctx context.Context) {
 	go core.EnsureStartMenuShortcut()
 	go a.updateLoop()
 	go a.friendsLoop()
+	go a.signalLoop()
+	go a.watchLoop()
+	a.hotkey = core.ListenHotkey(a.ToggleOverlay)
 }
 
 // updateLoop installs an update found at startup straight away (so a new
@@ -505,3 +518,161 @@ func (a *App) SendSignal(to, room, kind, payload string) string {
 func (a *App) PollSignals() ([]core.Signal, error) { return core.PollSignals() }
 func (a *App) SetCallRoom(room string)             { core.SetCallRoom(room) }
 func (a *App) MyID() string                        { return core.MyID() }
+
+// ---- in-game overlay & notifications ----
+
+func (a *App) HotkeyReady() bool { return a.hotkey }
+
+// ToggleOverlay turns the window into a small always-on-top friends panel
+// (Ctrl+Shift+F), and back again.
+func (a *App) ToggleOverlay() {
+	a.overlayMu.Lock()
+	defer a.overlayMu.Unlock()
+	ctx := a.ctx
+	if !a.overlay {
+		a.saveW, a.saveH = runtime.WindowGetSize(ctx)
+		a.saveX, a.saveY = runtime.WindowGetPosition(ctx)
+		sw, sh := 1920, 1080
+		if screens, err := runtime.ScreenGetAll(ctx); err == nil {
+			for _, sc := range screens {
+				if sc.IsPrimary || sc.IsCurrent {
+					sw, sh = sc.Size.Width, sc.Size.Height
+					break
+				}
+			}
+		}
+		w, h := 380, sh-160
+		if h > 760 {
+			h = 760
+		}
+		runtime.WindowUnminimise(ctx)
+		runtime.WindowSetMinSize(ctx, 300, 400)
+		runtime.WindowSetSize(ctx, w, h)
+		runtime.WindowSetPosition(ctx, sw-w-24, 60)
+		runtime.WindowSetAlwaysOnTop(ctx, true)
+		runtime.WindowShow(ctx)
+		a.overlay = true
+		a.emit("overlay", true)
+		return
+	}
+	a.overlay = false
+	a.emit("overlay", false)
+	runtime.WindowSetAlwaysOnTop(ctx, false)
+	runtime.WindowSetMinSize(ctx, 980, 640)
+	runtime.WindowSetSize(ctx, a.saveW, a.saveH)
+	runtime.WindowSetPosition(ctx, a.saveX, a.saveY)
+	a.mu.Lock()
+	playing := a.busy
+	a.mu.Unlock()
+	if playing {
+		runtime.WindowMinimise(ctx) // hand focus back to the game
+	}
+}
+
+func (a *App) Notify(title, body string) {
+	if !core.LauncherFocused() {
+		core.Notify(title, body)
+	}
+}
+
+func (a *App) nameOf(id string) string {
+	a.overlayMu.Lock()
+	defer a.overlayMu.Unlock()
+	if n, ok := a.names[id]; ok {
+		return n
+	}
+	return "Someone"
+}
+
+// signalLoop fetches call signals in Go so calls still ring while the window
+// is minimised (the web view slows its own timers down when hidden).
+func (a *App) signalLoop() {
+	for {
+		time.Sleep(1500 * time.Millisecond)
+		if !core.FriendsSignedIn() {
+			continue
+		}
+		list, err := core.PollSignals()
+		if err != nil || len(list) == 0 {
+			continue
+		}
+		for _, s := range list {
+			if s.Kind == "ring" && !core.LauncherFocused() {
+				who := a.nameOf(s.Sender)
+				msg := who + " is calling you"
+				if len(s.Room) > 2 && s.Room[:2] == "g:" {
+					msg = who + " started a call in " + s.Payload
+				}
+				hint := "Open Valtic to answer"
+				if a.hotkey {
+					hint = "Press Ctrl+Shift+F to answer"
+				}
+				core.Notify(msg, hint)
+			}
+		}
+		a.emit("signals", list)
+	}
+}
+
+// watchLoop notices new messages and friend requests and tells the player.
+func (a *App) watchLoop() {
+	for {
+		time.Sleep(10 * time.Second)
+		if !core.FriendsSignedIn() {
+			continue
+		}
+		st, err := core.GetFriends()
+		if err != nil {
+			continue
+		}
+		groups, _ := core.ListGroups()
+		names := map[string]string{}
+		now := map[string]int{}
+		for _, f := range st.Friends {
+			names[f.ID] = f.Name
+			now["m:"+f.ID] = f.Unread
+			if f.Status == "incoming" {
+				now["r:"+f.ID] = 1
+			}
+		}
+		gname := map[string]string{}
+		for _, g := range groups {
+			gname[g.ID] = g.Name
+			now["g:"+g.ID] = g.Unread
+			for _, m := range g.Members {
+				names[m.ID] = m.Name
+			}
+		}
+		a.overlayMu.Lock()
+		first := a.seenUnread == nil
+		prev := a.seenUnread
+		a.seenUnread = now
+		a.names = names
+		a.overlayMu.Unlock()
+		if first {
+			continue
+		}
+		changed := false
+		for k, n := range now {
+			if n <= prev[k] {
+				continue
+			}
+			changed = true
+			if core.LauncherFocused() {
+				continue
+			}
+			id := k[2:]
+			switch k[:2] {
+			case "m:":
+				core.Notify(names[id], "sent you a message")
+			case "g:":
+				core.Notify(gname[id], "New message in the group")
+			case "r:":
+				core.Notify("Friend request", names[id]+" wants to be friends")
+			}
+		}
+		if changed {
+			a.emit("friends-update", nil)
+		}
+	}
+}
