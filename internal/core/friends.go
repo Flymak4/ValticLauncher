@@ -41,6 +41,7 @@ type Profile struct {
 	Server   string `json:"server"`
 	JoinCode string `json:"join_code"`
 	Version  string `json:"version"`
+	CallRoom string `json:"call_room"`
 	LastSeen string `json:"last_seen"`
 	Online   bool   `json:"online"`
 }
@@ -127,7 +128,7 @@ func online(p *Profile) {
 	}
 	p.Online = err == nil && time.Since(t) < 2*time.Minute
 	if !p.Online {
-		p.Activity, p.Server, p.JoinCode = "", "", ""
+		p.Activity, p.Server, p.JoinCode, p.CallRoom = "", "", "", ""
 	}
 }
 
@@ -327,8 +328,11 @@ func Heartbeat() {
 		return
 	}
 	p := CurrentPresence()
+	presMu.Lock()
+	room := callRoom
+	presMu.Unlock()
 	_ = rest("PATCH", "profiles?id=eq."+s.UserID, map[string]string{
-		"activity": p.Activity, "server": p.Server, "join_code": p.JoinCode, "version": p.Version,
+		"activity": p.Activity, "server": p.Server, "join_code": p.JoinCode, "version": p.Version, "call_room": room,
 		"last_seen": time.Now().UTC().Format(time.RFC3339),
 	}, nil, "return=minimal")
 }
@@ -395,4 +399,195 @@ func versionAtLeast(v, min string) bool {
 		}
 	}
 	return true
+}
+
+// ---- groups ----
+
+type Group struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Owner   string    `json:"owner"`
+	Members []Profile `json:"members"`
+	Unread  int       `json:"unread"`
+}
+
+func ListGroups() ([]Group, error) {
+	s, err := fauth()
+	if err != nil {
+		return nil, err
+	}
+	var gs []struct {
+		ID, Name, Owner string
+		Members         []struct {
+			UserID string `json:"user_id"`
+		} `json:"group_members"`
+	}
+	if err := rest("GET", "groups?select=id,name,owner,group_members(user_id)&order=created_at", nil, &gs, ""); err != nil {
+		return nil, err
+	}
+	ids := map[string]bool{}
+	for _, g := range gs {
+		for _, m := range g.Members {
+			ids[m.UserID] = true
+		}
+	}
+	prof := map[string]Profile{}
+	if len(ids) > 0 {
+		list := make([]string, 0, len(ids))
+		for id := range ids {
+			list = append(list, id)
+		}
+		var ps []Profile
+		if err := rest("GET", "profiles?select=*&id=in.("+strings.Join(list, ",")+")", nil, &ps, ""); err == nil {
+			for _, p := range ps {
+				p := p
+				online(&p)
+				if p.ID == s.UserID {
+					p.Online = true
+				}
+				prof[p.ID] = p
+			}
+		}
+	}
+	out := []Group{}
+	for _, g := range gs {
+		gr := Group{ID: g.ID, Name: g.Name, Owner: g.Owner, Members: []Profile{}, Unread: groupUnread(g.ID, s.UserID)}
+		for _, m := range g.Members {
+			if p, ok := prof[m.UserID]; ok {
+				gr.Members = append(gr.Members, p)
+			}
+		}
+		out = append(out, gr)
+	}
+	return out, nil
+}
+
+func CreateGroup(name string, members []string) (string, error) {
+	if strings.TrimSpace(name) == "" {
+		return "", fmt.Errorf("give the group a name")
+	}
+	var id string
+	err := rest("POST", "rpc/create_group", map[string]any{"gname": name, "members": members}, &id, "")
+	return id, err
+}
+
+func AddToGroup(gid, uid string) error {
+	return rest("POST", "group_members", map[string]string{"group_id": gid, "user_id": uid}, nil, "return=minimal")
+}
+
+func LeaveGroup(gid string) error {
+	s, err := fauth()
+	if err != nil {
+		return err
+	}
+	var g []struct{ Owner string }
+	_ = rest("GET", "groups?select=owner&id=eq."+gid, nil, &g, "")
+	if len(g) > 0 && g[0].Owner == s.UserID {
+		return rest("DELETE", "groups?id=eq."+gid, nil, nil, "return=minimal")
+	}
+	return rest("DELETE", "group_members?group_id=eq."+gid+"&user_id=eq."+s.UserID, nil, nil, "return=minimal")
+}
+
+func groupUnread(gid, me string) int {
+	var ms []Message
+	if rest("GET", "messages?select=id,sender&group_id=eq."+gid+"&order=id.desc&limit=50", nil, &ms, "") != nil {
+		return 0
+	}
+	readMu.Lock()
+	defer readMu.Unlock()
+	n := 0
+	for _, m := range ms {
+		if m.Sender != me && m.ID > lastRead["g:"+gid] {
+			n++
+		}
+	}
+	return n
+}
+
+func GroupMessages(gid string, after int64) ([]Message, error) {
+	var ms []Message
+	q := fmt.Sprintf("messages?select=*&group_id=eq.%s&id=gt.%d&order=id.desc&limit=100", gid, after)
+	if err := rest("GET", q, nil, &ms, ""); err != nil {
+		return nil, err
+	}
+	for i, j := 0, len(ms)-1; i < j; i, j = i+1, j-1 {
+		ms[i], ms[j] = ms[j], ms[i]
+	}
+	if len(ms) > 0 {
+		readMu.Lock()
+		if id := ms[len(ms)-1].ID; id > lastRead["g:"+gid] {
+			lastRead["g:"+gid] = id
+		}
+		readMu.Unlock()
+	}
+	return ms, nil
+}
+
+func SendGroupMessage(gid, body string) error {
+	s, err := fauth()
+	if err != nil {
+		return err
+	}
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return nil
+	}
+	if len(body) > 1000 {
+		body = body[:1000]
+	}
+	return rest("POST", "messages", map[string]string{"sender": s.UserID, "group_id": gid, "body": body}, nil, "return=minimal")
+}
+
+// ---- calls (WebRTC signalling) ----
+
+type Signal struct {
+	ID      int64  `json:"id"`
+	Sender  string `json:"sender"`
+	Room    string `json:"room"`
+	Kind    string `json:"kind"`
+	Payload string `json:"payload"`
+}
+
+func SendSignal(to, room, kind, payload string) error {
+	s, err := fauth()
+	if err != nil {
+		return err
+	}
+	return rest("POST", "call_signals", map[string]string{
+		"sender": s.UserID, "recipient": to, "room": room, "kind": kind, "payload": payload,
+	}, nil, "return=minimal")
+}
+
+// PollSignals returns (and removes) signals sent to us.
+func PollSignals() ([]Signal, error) {
+	s, err := fauth()
+	if err != nil {
+		return nil, err
+	}
+	var out []Signal
+	if err := rest("GET", "call_signals?select=id,sender,room,kind,payload&recipient=eq."+s.UserID+"&order=id&limit=50", nil, &out, ""); err != nil {
+		return nil, err
+	}
+	if len(out) > 0 {
+		_ = rest("DELETE", fmt.Sprintf("call_signals?recipient=eq.%s&id=lte.%d", s.UserID, out[len(out)-1].ID), nil, nil, "return=minimal")
+	}
+	return out, nil
+}
+
+var callRoom string
+
+func SetCallRoom(room string) {
+	presMu.Lock()
+	callRoom = room
+	presMu.Unlock()
+	go Heartbeat()
+}
+
+func MyID() string {
+	fmu.Lock()
+	defer fmu.Unlock()
+	if fs == nil {
+		return ""
+	}
+	return fs.UserID
 }
