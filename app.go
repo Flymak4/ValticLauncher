@@ -676,3 +676,16 @@ func (a *App) watchLoop() {
 		}
 	}
 }
+
+// ---- Browse (mods, shader packs, data packs) ----
+
+func (a *App) SearchContent(q, kind, target string) ([]core.ModHit, error) {
+	return core.SearchContent(q, kind, target)
+}
+func (a *App) InstallContent(id, kind, target, world string) ([]string, error) {
+	return core.InstallContent(id, kind, target, world)
+}
+func (a *App) InstalledContent(kind, target, world string) []string {
+	return core.InstalledContent(kind, target, world)
+}
+func (a *App) ListWorlds(target string) []string { return core.ListWorlds(target) }
