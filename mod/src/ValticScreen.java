@@ -131,8 +131,11 @@ public class ValticScreen extends Screen {
         void push(int[] abgr) {
             for (int y = 0, i = 0; y < h; y++) {
                 for (int x = 0; x < w; x++, i++) {
-//#if MC>=12102
+//#if MC>=12105
                     live.setPixelABGR(x, y, abgr[i]);
+//#elif MC>=12102
+                    int v = abgr[i];
+                    live.setPixel(x, y, (v & 0xFF00FF00) | ((v & 0xFF) << 16) | ((v >> 16) & 0xFF));
 //#else
                     live.setPixelRGBA(x, y, abgr[i]);
 //#endif

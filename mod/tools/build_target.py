@@ -148,7 +148,13 @@ side="CLIENT"
     cmd = ["gradle", "build", "--no-daemon", "--stacktrace"]
     if envs:
         cmd.append("-Porg.gradle.java.installations.fromEnv=" + ",".join(envs))
-    r = subprocess.run(cmd, cwd=d)
+    import time
+    for attempt in range(4):   # Maven Central sometimes rate-limits; wait and try again
+        r = subprocess.run(cmd, cwd=d)
+        if r.returncode == 0:
+            break
+        if attempt < 3:
+            time.sleep(45 * (attempt + 1))
     if r.returncode != 0:
         raise SystemExit(r.returncode)
     libs = os.path.join(d, "build/libs")
