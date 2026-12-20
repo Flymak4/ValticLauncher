@@ -163,12 +163,71 @@ func FetchNews() {
 //go:embed modjars
 var modJars embed.FS
 
+type menuTarget struct {
+	MC       string `json:"mc"`
+	Min      string `json:"min"`
+	Max      string `json:"max"`
+	NeoForge string `json:"neoforge"`
+}
+
+// menuJar finds the built menu mod for a Minecraft version and loader ("" if none).
+func menuJar(mc, loader string) (string, []byte) {
+	if loader == "quilt" {
+		loader = "fabric" // Quilt runs Fabric mods
+	}
+	b, err := iofs.ReadFile(modJars, "modjars/targets.json")
+	if err != nil {
+		return "", nil
+	}
+	var ts []menuTarget
+	if json.Unmarshal(b, &ts) != nil {
+		return "", nil
+	}
+	v := verCode(mc)
+	for _, t := range ts {
+		if v < verCode(t.Min) || v > verCode(t.Max) {
+			continue
+		}
+		name := "valtic-menu-" + loader + "-" + t.MC + ".jar"
+		data, err := iofs.ReadFile(modJars, "modjars/"+name)
+		if err == nil && len(data) > 1000 {
+			return name, data
+		}
+	}
+	return "", nil
+}
+
+// verCode turns 1.21.4 into 12104 and 26.4.1 into 260401 so versions compare as numbers.
+func verCode(v string) int {
+	var p [3]int
+	n := 0
+	cur, have := 0, false
+	for _, r := range v + "." {
+		if r >= '0' && r <= '9' {
+			cur = cur*10 + int(r-'0')
+			have = true
+			continue
+		}
+		if have && n < 3 {
+			p[n] = cur
+			n++
+		}
+		cur, have = 0, false
+		if r != '.' {
+			break
+		}
+	}
+	if p[0] == 1 {
+		return 10000 + p[1]*100 + p[2]
+	}
+	return p[0]*10000 + p[1]*100 + p[2]
+}
+
 // EnsureMenuMod puts the Valtic menu mod into a game's mods folder when one
 // exists for that Minecraft version and loader, and removes old copies.
 func EnsureMenuMod(modsDir, mc, loader string) {
-	want := "valtic-menu-" + loader + "-" + mc + ".jar"
-	data, err := iofs.ReadFile(modJars, "modjars/"+want)
-	if err != nil || len(data) < 1000 {
+	want, data := menuJar(mc, loader)
+	if want == "" {
 		return
 	}
 	_ = os.MkdirAll(modsDir, 0o755)
@@ -189,10 +248,7 @@ func EnsureMenuMod(modsDir, mc, loader string) {
 }
 
 // HasMenuMod reports whether the Valtic menu is built for this version and loader.
-func HasMenuMod(mc, loader string) bool {
-	data, err := iofs.ReadFile(modJars, "modjars/valtic-menu-"+loader+"-"+mc+".jar")
-	return err == nil && len(data) >= 1000
-}
+func HasMenuMod(mc, loader string) bool { n, _ := menuJar(mc, loader); return n != "" }
 
 // MenuModsOnly keeps vanilla play pure: anything except the menu and Fabric API is switched off.
 func MenuModsOnly(modsDir string) {
