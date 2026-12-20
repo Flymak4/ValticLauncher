@@ -3,9 +3,7 @@
 set -u
 cd "$(dirname "$0")"
 OUT=../internal/core/modjars
-mkdir -p "$OUT" common/src/main/resources/assets/valtic_menu/font
-curl -fsSL -o common/src/main/resources/assets/valtic_menu/font/inter.ttf \
-  "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf" || echo "font download failed"
+mkdir -p "$OUT"
 for L in fabric neoforge; do
   echo "::group::$L"
   if (cd "$L" && gradle build --no-daemon --stacktrace); then

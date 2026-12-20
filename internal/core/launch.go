@@ -99,6 +99,9 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 	emit.send("progress", map[string]any{"stage": "Launching Minecraft…", "done": 0, "total": 0})
 	cmd := exec.CommandContext(ctx, java, args...)
 	cmd.Dir = dir
+	if acc != nil {
+		SetMenuProfile(acc.Name, acc.Skin, acc.Variant, dir, launchMC(id))
+	}
 	if port, tok := StartBridge(); port != 0 {
 		cmd.Env = append(os.Environ(), fmt.Sprintf("VALTIC_PORT=%d", port), "VALTIC_TOKEN="+tok)
 	}

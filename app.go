@@ -48,6 +48,7 @@ func (a *App) startup(ctx context.Context) {
 	a.hotkey = core.ListenHotkey(a.ToggleOverlay)
 	core.StartBridge()
 	core.OnBridgeAction("overlay", a.ToggleOverlay)
+	core.OnBridgeAction("social", a.ToggleOverlay)
 	core.OnBridgeAction("mute", func() { a.emit("call-action", "mute") })
 	core.OnBridgeAction("hangup", func() { a.emit("call-action", "hangup") })
 }
@@ -209,10 +210,21 @@ func (a *App) Play(version string, fabric bool) string {
 				return err
 			}
 			a.emit("progress", map[string]any{"stage": "Adding world sharing & voice chat…", "done": 0, "total": 0})
+			core.RestoreMods(filepath.Join(core.GameDir(id), "mods"))
 			core.EnsureMods(filepath.Join(core.GameDir(id), "mods"), version, "fabric", "e4mc", "simple-voice-chat")
 			core.EnsureMenuMod(filepath.Join(core.GameDir(id), "mods"), version, "fabric")
 		}
 		core.SetLaunchMC(version)
+		if !fabric && core.HasMenuMod(version, "fabric") {
+			// Vanilla gets the Valtic menu through a hidden Fabric loader: same game,
+			// same saves and options, no other mods.
+			if fid, err := core.InstallFabric(version); err == nil {
+				mods := filepath.Join(core.GameDir(version), "mods")
+				core.EnsureMenuMod(mods, version, "fabric")
+				core.MenuModsOnly(mods)
+				return core.LaunchIn(ctx, fid, core.GameDir(version), s, core.LoadSettings(), a.emit)
+			}
+		}
 		return core.Launch(ctx, id, s, core.LoadSettings(), a.emit)
 	})
 }
@@ -230,12 +242,21 @@ func (a *App) PlayInstance(instanceID string) string {
 		}
 		if in.Loader != "vanilla" {
 			a.emit("progress", map[string]any{"stage": "Adding world sharing & voice chat…", "done": 0, "total": 0})
+			core.RestoreMods(filepath.Join(core.InstanceDir(in.ID), "mods"))
 			core.EnsureMods(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, "e4mc", "simple-voice-chat")
 			core.EnsureMenuMod(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader)
 		}
 		core.SetLaunchMC(in.MC)
 		in.Played = time.Now().Unix()
 		_ = core.UpdateInstance(*in)
+		if in.Loader == "vanilla" && core.HasMenuMod(in.MC, "fabric") {
+			if fid, err := core.InstallFabric(in.MC); err == nil {
+				mods := filepath.Join(core.InstanceDir(in.ID), "mods")
+				core.EnsureMenuMod(mods, in.MC, "fabric")
+				core.MenuModsOnly(mods)
+				id = fid
+			}
+		}
 		return core.LaunchIn(ctx, id, core.InstanceDir(in.ID), s, core.LoadSettings(), a.emit)
 	})
 }

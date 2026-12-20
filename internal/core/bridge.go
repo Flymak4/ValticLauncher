@@ -103,6 +103,7 @@ func StartBridge() (int, string) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	registerMenuRoutes(mux, auth)
 	srv := &http.Server{Handler: mux, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
 	go srv.Serve(ln)
 	return brPort, brToken
@@ -177,13 +178,42 @@ func EnsureMenuMod(modsDir, mc, loader string) {
 			_ = os.Remove(filepath.Join(modsDir, e.Name()))
 		}
 	}
+	if loader == "fabric" || loader == "quilt" {
+		EnsureMods(modsDir, mc, loader, "fabric-api")
+	}
 	dst := filepath.Join(modsDir, want)
 	if b, err := os.ReadFile(dst); err == nil && len(b) == len(data) && string(b) == string(data) {
 		return
 	}
 	_ = os.WriteFile(dst, data, 0o644)
-	if loader == "fabric" || loader == "quilt" {
-		EnsureMods(modsDir, mc, loader, "fabric-api")
+}
+
+// HasMenuMod reports whether the Valtic menu is built for this version and loader.
+func HasMenuMod(mc, loader string) bool {
+	data, err := iofs.ReadFile(modJars, "modjars/valtic-menu-"+loader+"-"+mc+".jar")
+	return err == nil && len(data) >= 1000
+}
+
+// MenuModsOnly keeps vanilla play pure: anything except the menu and Fabric API is switched off.
+func MenuModsOnly(modsDir string) {
+	ents, _ := os.ReadDir(modsDir)
+	for _, e := range ents {
+		n := strings.ToLower(e.Name())
+		if strings.HasSuffix(n, ".jar") && !strings.HasPrefix(n, "valtic-menu-") && !strings.HasPrefix(n, "fabric-api") {
+			_ = os.Rename(filepath.Join(modsDir, e.Name()), filepath.Join(modsDir, e.Name()+offSuffix))
+		}
+	}
+}
+
+const offSuffix = ".valtic-off"
+
+// RestoreMods turns back on the mods MenuModsOnly switched off for vanilla play.
+func RestoreMods(modsDir string) {
+	ents, _ := os.ReadDir(modsDir)
+	for _, e := range ents {
+		if strings.HasSuffix(e.Name(), offSuffix) {
+			_ = os.Rename(filepath.Join(modsDir, e.Name()), filepath.Join(modsDir, strings.TrimSuffix(e.Name(), offSuffix)))
+		}
 	}
 }
 
@@ -209,7 +239,8 @@ func SetMenuBackground(src string) error {
 		return err
 	}
 	defer out.Close()
+	defer menuBumpBG()
 	return png.Encode(out, img)
 }
 
-func ClearMenuBackground() { _ = os.Remove(menuBgPath()) }
+func ClearMenuBackground() { _ = os.Remove(menuBgPath()); menuBumpBG() }
