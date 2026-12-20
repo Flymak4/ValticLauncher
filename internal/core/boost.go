@@ -1,6 +1,7 @@
 package core
 
 import (
+	"strconv"
 	"archive/zip"
 	"context"
 	"encoding/json"
@@ -305,12 +306,42 @@ func SetBoost(on bool) {
 // stutter): G1 with a bigger young generation and 50 ms pause target, a fixed heap so it
 // never stops to resize, and no explicit GCs from mods.
 func PerfJVMArgs(memMB int) []string {
+	// Valtic's own tuning: G1 sized for a game (short pauses, young gen big enough for
+	// Minecraft's short-lived objects), heap pre-touched so the OS never pauses the game
+	// mid-play to hand out memory, and old objects collected in small steps.
 	return []string{
 		fmt.Sprintf("-Xms%dM", memMB),
-		"-XX:+UnlockExperimentalVMOptions", "-XX:+UseG1GC", "-XX:G1NewSizePercent=20",
-		"-XX:G1ReservePercent=20", "-XX:MaxGCPauseMillis=50", "-XX:G1HeapRegionSize=32M",
-		"-XX:+ParallelRefProcEnabled", "-XX:+DisableExplicitGC", "-XX:+PerfDisableSharedMem",
+		"-XX:+UnlockExperimentalVMOptions", "-XX:+UseG1GC", "-XX:G1NewSizePercent=30", "-XX:G1MaxNewSizePercent=40",
+		"-XX:G1ReservePercent=20", "-XX:MaxGCPauseMillis=37", "-XX:G1HeapRegionSize=16M",
+		"-XX:G1MixedGCCountTarget=4", "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5",
+		"-XX:InitiatingHeapOccupancyPercent=15", "-XX:SurvivorRatio=32", "-XX:MaxTenuringThreshold=1",
+		"-XX:+ParallelRefProcEnabled", "-XX:+DisableExplicitGC", "-XX:+PerfDisableSharedMem", "-XX:+AlwaysPreTouch",
+		"-XX:+UseStringDeduplication",
 	}
+}
+
+// BoostSettings: Valtic's one-time settings tune for a folder the first time Boost runs
+// there. Only the settings that cost a lot of FPS for little you'd notice are changed;
+// anything the player changes afterwards is kept.
+func BoostSettings(dir string) {
+	if BoostOff() {
+		return
+	}
+	mark := filepath.Join(DataDir(), "boost-tuned") // once ever: settings are shared across versions after that
+	if _, err := os.Stat(mark); err == nil {
+		return
+	}
+	p := filepath.Join(dir, "options.txt")
+	o := readOpts(p)
+	o.set("biomeBlendRadius", "1")    // colour blending is one of the slowest parts of building chunks
+	o.set("entityShadows", "false")   // a draw for every mob and item on the ground
+	o.set("renderClouds", "\"fast\"") // flat clouds instead of 3D ones
+	o.set("prioritizeChunkUpdates", "0")
+	if v, err := strconv.Atoi(o.val["simulationDistance"]); err != nil || v > 8 {
+		o.set("simulationDistance", "8") // ticking far chunks is the biggest CPU cost
+	}
+	o.write(p)
+	_ = os.WriteFile(mark, []byte("1"), 0o644)
 }
 
 // boostFiles lists the jars Valtic Boost put in a folder.

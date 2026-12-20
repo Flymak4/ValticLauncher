@@ -401,3 +401,7 @@ body.overlay #ringBox.on{left:8px;right:8px;width:auto;top:8px;bottom:auto}
 .rrem{font-size:12px;opacity:.8;display:flex;gap:6px;align-items:center}
 .rcancel{font-size:12px;opacity:.6;cursor:pointer;align-self:center}
 #rend{margin-left:auto;background:rgba(255,255,255,.06);color:inherit;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:3px 6px}
+
+/* while Minecraft runs, the launcher stops animating so the game gets the whole GPU */
+body.gamerun *, body.gamerun *::before, body.gamerun *::after { animation-play-state: paused !important; transition: none !important; }
+body.gamerun video { display: none; }

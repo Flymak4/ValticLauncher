@@ -524,8 +524,8 @@ async function init() {
     if (u.stage === 'failed') { toast('Update failed: ' + u.error); ub.disabled = false; $('.ulabel', ub).textContent = 'Update now'; }
   });
   rt().EventsOn('progress', setProgress);
-  rt().EventsOn('running', () => { $('#bar2').classList.remove('on'); $('#status').textContent = 'Minecraft is running.'; });
-  rt().EventsOn('exited', () => { setBusy(false); $('#bar2').classList.remove('on'); if (!$('#status').classList.contains('err')) $('#status').textContent = ''; });
+  rt().EventsOn('running', () => { window.__paused = true; document.body.classList.add('gamerun'); $('#bar2').classList.remove('on'); $('#status').textContent = 'Minecraft is running.'; });
+  rt().EventsOn('exited', () => { window.__paused = false; document.body.classList.remove('gamerun'); setBusy(false); $('#bar2').classList.remove('on'); if (!$('#status').classList.contains('err')) $('#status').textContent = ''; });
   rt().EventsOn('error', m => { setBusy(false); showErr(m); });
   rt().EventsOn('login', r => { closeModal(); if (r.error) toast(r.error); else applySession(r.session); });
   try { st.build = await go().BuildNumber(); } catch (e) {}

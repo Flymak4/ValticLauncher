@@ -121,7 +121,7 @@ window.Skin3D = (() => {
       parts.body.style.transform = `translateY(${Math.sin(t / 700) * 0.6 - P.lift * k}px) rotateZ(${P.roll}deg)`;
       if (parts.cape) parts.cape.style.transform = `rotateX(${-10 - (1 + s) * 3 - P.lift * 3}deg)`;
     }
-    function loop(now) { pose(now - t0); raf = requestAnimationFrame(loop); }
+    function loop(now) { if (!window.__paused) pose(now - t0); raf = requestAnimationFrame(loop); } // paused while the game runs: the GPU is the game's
     if (!opts.still) raf = requestAnimationFrame(loop);
 
     if (opts.drag) {

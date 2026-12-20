@@ -117,10 +117,12 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 		cmd.Env = append(os.Environ(), fmt.Sprintf("VALTIC_PORT=%d", port), "VALTIC_TOKEN="+tok)
 	}
 	SyncOptionsIn(dir)
+	BoostSettings(dir)
 	defer SyncOptionsOut(dir)
 	hideWindow(cmd)
 	if !BoostOff() {
 		boostPriority(cmd)
+		preferFastGPU(java)
 	}
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout
