@@ -116,6 +116,12 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 	if port, tok := StartBridge(); port != 0 {
 		cmd.Env = append(os.Environ(), fmt.Sprintf("VALTIC_PORT=%d", port), "VALTIC_TOKEN="+tok)
 	}
+	if !BoostOff() { // switches on Valtic Boost's own in-game optimisations in the Valtic mod
+		if cmd.Env == nil {
+			cmd.Env = os.Environ()
+		}
+		cmd.Env = append(cmd.Env, "VALTIC_BOOST=1")
+	}
 	SyncOptionsIn(dir)
 	BoostSettings(dir)
 	defer SyncOptionsOut(dir)

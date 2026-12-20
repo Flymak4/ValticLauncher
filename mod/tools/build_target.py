@@ -14,6 +14,7 @@ REPO = os.path.dirname(ROOT)
 LOOM = "1.19.7"
 MODDEV = "2.0.151"
 FABRIC_LOADER = "0.20.1"
+BOOST_TARGETS = {"1.21.1"}   # versions Valtic Boost's own mixins are written and checked for
 
 
 def mc_code(v):
@@ -73,6 +74,19 @@ def main():
         if name.endswith(".java"):
             shutil.copy(os.path.join(core, name), jdir)
     open(os.path.join(jdir, "ValticScreen.java"), "w").write(preprocess(open(os.path.join(ROOT, "src/ValticScreen.java")).read(), mc))
+    # Valtic Boost's own in-game optimisations (mixins), for the versions they're written for
+    boost = target in BOOST_TARGETS
+    if boost:
+        bdir = os.path.join(jdir, "boost")
+        os.makedirs(bdir)
+        for name in os.listdir(os.path.join(ROOT, "src/boost")):
+            open(os.path.join(bdir, name), "w").write(preprocess(open(os.path.join(ROOT, "src/boost", name)).read(), mc))
+        cfg = {"required": False, "minVersion": "0.8", "package": "gg.valtic.menu.boost",
+               "compatibilityLevel": "JAVA_%d" % t["java"], "client": ["DebugOverlayMixin", "SmallEntityCullMixin"],
+               "injectors": {"defaultRequire": 0}}
+        if loader == "fabric" and obf:
+            cfg["refmap"] = f"valtic-menu-{loader}-{target}-refmap.json"
+        json.dump(cfg, open(os.path.join(rdir, "valtic_boost.mixins.json"), "w"), indent=2)
     sub = os.path.join(jdir, loader)
     os.makedirs(sub)
     entry = "ValticMenuFabric.java" if loader == "fabric" else "ValticMenuNeoForge.java"
@@ -104,6 +118,7 @@ tasks.withType(JavaCompile).configureEach {{ it.options.release = {java} }}
             "description": "Valtic's main menu, drawn by the Valtic Launcher.", "authors": ["Valtic"],
             "license": "All-Rights-Reserved", "environment": "client",
             "entrypoints": {"client": ["gg.valtic.menu.fabric.ValticMenuFabric"]},
+            **({"mixins": ["valtic_boost.mixins.json"]} if boost else {}),
             "depends": {"fabricloader": ">=0.14.21", "fabric-api": "*", "minecraft": f">={t['min']} <={t['max']}", "java": f">={java}"},
         }, open(os.path.join(rdir, "fabric.mod.json"), "w"), indent=2)
     else:
@@ -140,7 +155,7 @@ type="required"
 versionRange="[{t['min']},{t['max']}]"
 ordering="NONE"
 side="CLIENT"
-""")
+""" + ('\n[[mixins]]\nconfig="valtic_boost.mixins.json"\n' if boost else ""))
     if dry:
         print("wrote", d)
         return
