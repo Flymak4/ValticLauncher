@@ -328,7 +328,16 @@ const CALL = {
       if (!this.loop) this.loop = setInterval(() => this.meter(), 120);
     } catch (e) {}
   },
+  report() {
+    const now = Date.now(); if (now - (this.lastReport || 0) < 500) return; this.lastReport = now;
+    const talking = id => { const el = document.querySelector(`#callBar [data-p="${id}"]`); return !!(el && el.classList.contains('talk')); };
+    try {
+      go().SetCallState({ inCall: !!this.room, title: this.title || '', muted: this.muted,
+        members: this.room ? [{ name: F.state && F.state.me ? F.state.me.name : 'You', talking: talking('me') }, ...[...this.peers.keys()].map(id => ({ name: nameOf(id), talking: talking(id) }))] : [] });
+    } catch (e) {}
+  },
   meter() {
+    this.report();
     const buf = new Uint8Array(128);
     this.levels.forEach((an, id) => {
       an.getByteTimeDomainData(buf);
@@ -341,6 +350,7 @@ const CALL = {
   draw() {
     const bar = $('#callBar');
     document.body.classList.toggle('incall', !!this.room);
+    this.lastReport = 0; this.report();
     if (!this.room) { bar.classList.remove('on'); render(); return; }
     const people = [{ id: 'me', uuid: F.state && F.state.me ? F.state.me.mc_uuid : '', name: 'You' },
       ...[...this.peers.keys()].map(id => ({ id, uuid: uuidOf(id), name: nameOf(id), st: this.peers.get(id).pc.connectionState }))];
@@ -446,6 +456,7 @@ function build() {
   F.timer = setInterval(refresh, 15000);
   const rt = window.runtime;
   rt.EventsOn('signals', onSignals);
+  rt.EventsOn('call-action', a => { if (a === 'mute') CALL.toggleMute(); else if (a === 'hangup') CALL.hangup(); });
   rt.EventsOn('friends-update', () => { refresh(); if (F.chat) pull(); });
   rt.EventsOn('overlay', on => {
     document.body.classList.toggle('overlay', on);

@@ -46,6 +46,10 @@ func (a *App) startup(ctx context.Context) {
 	go a.signalLoop()
 	go a.watchLoop()
 	a.hotkey = core.ListenHotkey(a.ToggleOverlay)
+	core.StartBridge()
+	core.OnBridgeAction("overlay", a.ToggleOverlay)
+	core.OnBridgeAction("mute", func() { a.emit("call-action", "mute") })
+	core.OnBridgeAction("hangup", func() { a.emit("call-action", "hangup") })
 }
 
 // updateLoop installs an update found at startup straight away (so a new
@@ -206,6 +210,7 @@ func (a *App) Play(version string, fabric bool) string {
 			}
 			a.emit("progress", map[string]any{"stage": "Adding world sharing & voice chat…", "done": 0, "total": 0})
 			core.EnsureMods(filepath.Join(core.GameDir(id), "mods"), version, "fabric", "e4mc", "simple-voice-chat")
+			core.EnsureMenuMod(filepath.Join(core.GameDir(id), "mods"), version, "fabric")
 		}
 		core.SetLaunchMC(version)
 		return core.Launch(ctx, id, s, core.LoadSettings(), a.emit)
@@ -226,6 +231,7 @@ func (a *App) PlayInstance(instanceID string) string {
 		if in.Loader != "vanilla" {
 			a.emit("progress", map[string]any{"stage": "Adding world sharing & voice chat…", "done": 0, "total": 0})
 			core.EnsureMods(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, "e4mc", "simple-voice-chat")
+			core.EnsureMenuMod(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader)
 		}
 		core.SetLaunchMC(in.MC)
 		in.Played = time.Now().Unix()
@@ -625,6 +631,7 @@ func (a *App) watchLoop() {
 		if err != nil {
 			continue
 		}
+		core.FetchNews()
 		groups, _ := core.ListGroups()
 		names := map[string]string{}
 		now := map[string]int{}
@@ -689,3 +696,21 @@ func (a *App) InstalledContent(kind, target, world string) []string {
 	return core.InstalledContent(kind, target, world)
 }
 func (a *App) ListWorlds(target string) []string { return core.ListWorlds(target) }
+
+// SetCallState is called by the UI so the in-game menu can show the party.
+func (a *App) SetCallState(c core.CallState) { core.SetCallState(c) }
+
+func (a *App) HasMenuBackground() bool { return core.HasMenuBackground() }
+func (a *App) ClearMenuBackground()    { core.ClearMenuBackground() }
+
+// PickMenuBackground lets the player choose the picture behind the in-game menu.
+func (a *App) PickMenuBackground() string {
+	p, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:   "Choose your menu background",
+		Filters: []runtime.FileFilter{{DisplayName: "Pictures", Pattern: "*.png;*.jpg;*.jpeg"}},
+	})
+	if err != nil || p == "" {
+		return "cancel"
+	}
+	return errStr(core.SetMenuBackground(p))
+}

@@ -1,0 +1,27 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.78'
+}
+
+version = '1.0.0'
+base { archivesName = 'valtic-menu-neoforge-1.21.1' }
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+sourceSets {
+    main {
+        java { srcDir '../common/src/main/java' }
+        resources { srcDir '../common/src/main/resources' }
+    }
+}
+
+neoForge {
+    version = '21.1.77'
+    mods {
+        valtic_menu { sourceSet sourceSets.main }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 21 }

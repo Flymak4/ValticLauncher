@@ -204,10 +204,13 @@ $('#opts').onclick = e => {
   if (isV) { $('#patch').innerHTML = t.group.list.map(v => `<option value="${esc(v.id)}">${esc(v.id)}</option>`).join(''); $('#patch').value = t.version; }
   $('#mb').value = st.settings.memoryMB || 4096; $('#mbv').textContent = ($('#mb').value / 1024).toFixed(1) + ' GB';
   $('#buildInfo').textContent = st.build ? 'Launcher build ' + st.build : '';
+  go().HasMenuBackground().then(h => { $('#mBgClear').hidden = !h; $('#mBg').textContent = h ? 'Change picture' : 'Choose picture'; }).catch(() => {});
   const r = $('#opts').getBoundingClientRect(); pop.style.left = r.left + 'px'; pop.style.top = '';
   pop.classList.add('on'); pop.style.top = Math.max(90, r.top - pop.offsetHeight - 10) + 'px'; $('#opts').classList.add('on');
 };
 pop.onclick = e => e.stopPropagation();
+$('#mBg').onclick = async () => { const r = await go().PickMenuBackground(); if (r === 'cancel') return; if (r) toast(r); else { toast('Menu background set. It shows next time you open Minecraft.'); $('#mBgClear').hidden = false; $('#mBg').textContent = 'Change picture'; } };
+$('#mBgClear').onclick = async () => { await go().ClearMenuBackground(); $('#mBgClear').hidden = true; $('#mBg').textContent = 'Choose picture'; toast('Menu background reset'); };
 document.addEventListener('click', closePop);
 $('#patch').onchange = e => { const t = st.target; t.version = e.target.value; store('patch:' + t.group.key, t.version); store('target', 'v:' + t.version); refreshHero(); renderShelf(); };
 $$('#loader button').forEach(b => b.onclick = () => { st.loader = b.dataset.l; $$('#loader button').forEach(x => x.classList.toggle('on', x === b)); store('loader', st.loader); refreshHero(); });

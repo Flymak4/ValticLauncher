@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "valtic_menu",
+  "version": "1.0.0",
+  "name": "Valtic Menu",
+  "description": "Valtic's main menu: your world, your skin, friends and party.",
+  "authors": ["Valtic"],
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": { "client": ["gg.valtic.menu.fabric.ValticMenuFabric"] },
+  "depends": { "fabricloader": ">=0.15.0", "fabric-api": "*", "minecraft": "1.21.1", "java": ">=21" }
+}
