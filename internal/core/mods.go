@@ -168,6 +168,9 @@ func EnsureMods(dir, mc, loader string, slugs ...string) {
 	if b, err := os.ReadFile(filepath.Join(filepath.Dir(dir), "mods.json")); err == nil {
 		_ = json.Unmarshal(b, &user)
 	}
+	for k, v := range readIndex(dir) { // added from Browse
+		user[k] = v
+	}
 	lj, _ := json.Marshal(modLoaders(loader))
 	seen := map[string]bool{}
 	var get func(pid string)
