@@ -9,6 +9,7 @@ public class ValticMenuFabric implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
+            ValticScreen.clientTick();
 //#if MC>=260200
             if (mc.gui.screen() instanceof TitleScreen) mc.gui.setScreen(new ValticScreen());
 //#else

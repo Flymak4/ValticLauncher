@@ -127,12 +127,16 @@ func skinPreview(id string, skin image.Image, slim bool, w, h int) *image.RGBA {
 }
 
 func (c *mcanvas) pageWardrobe(d MenuData, x, y, w, h float64) {
-	c.pageTitle(x, y, "Wardrobe", "Pick a skin to wear. Servers show it after you rejoin.")
+	c.pageTitle(x, y, "Wardrobe", "Your saved skins. Pick one, choose arms and a cape, then wear it.")
 	if len(d.Skins) == 0 {
 		c.text(x+18, y+80, "Your wardrobe is empty. Add skins in the launcher's Wardrobe.", "inter-400", 12, hexc(0xb7bdd0, 1), 18, 0)
 		return
 	}
-	cw, ch, gap := 132.0, 200.0, 12.0
+	ed := wardrobeEdit(d.Skins)
+	ew := 250.0
+	c.wardrobeEditor(ed, x+w-ew-14, y+60, ew, h-60-14)
+	w -= ew + 14
+	cw, ch, gap := 120.0, 184.0, 10.0
 	cols := int((w - 36 + gap) / (cw + gap))
 	rows := int((h - 70 - 46 + gap) / (ch + gap))
 	if cols < 1 {
@@ -151,6 +155,9 @@ func (c *mcanvas) pageWardrobe(d MenuData, x, y, w, h float64) {
 		if sk.Active {
 			bg = hexc(0x3a5bff, 0.16)
 		}
+		if sk.ID == ed.ID {
+			c.box(cx-2, cy-2, cw+4, ch+4, 12, hexc(0x3a5bff, 0.9))
+		}
 		c.box(cx, cy, cw, ch, 10, bg)
 		if sk.Active {
 			c.box(cx+cw-62, cy+8, 54, 18, 9, hexc(0x3a5bff, 1))
@@ -168,9 +175,7 @@ func (c *mcanvas) pageWardrobe(d MenuData, x, y, w, h float64) {
 			v = "Slim arms"
 		}
 		c.text(cx+10, cy+ch-17, v, "inter-400", 9, hexc(0x8a92ab, 1), 12, 0)
-		if !sk.Active {
-			c.hit(cx, cy, cw, ch, 10, "skin:"+sk.ID, 0x14ffffff)
-		}
+		c.hit(cx, cy, cw, ch, 10, "w:sel:"+sk.ID, 0x14ffffff)
 	}
 	c.pager(x, y, w, h, page, pages)
 }
@@ -185,7 +190,7 @@ func (c *mcanvas) pageSocial(d MenuData, x, y, w, h float64) {
 		}
 	}
 	c.pageTitle(x, y, "Friends", fmt.Sprintf("%d online · %d friends", online, len(d.Friends)))
-	c.button(x+w-18-110, y+16, 110, 28, "Open chat", "social", true)
+	c.button(x+w-18-110, y+16, 110, 28, "Open chat", "chat:", true)
 	if !d.SignedIn {
 		c.text(x+18, y+80, "Sign in to friends in the launcher to see them here.", "inter-400", 12, hexc(0xb7bdd0, 1), 18, 0)
 		return
@@ -241,7 +246,7 @@ func (c *mcanvas) pageSocial(d MenuData, x, y, w, h float64) {
 			c.button(bx, ry+9, 58, 26, "Join", "join:"+addr, true)
 		}
 		bx -= 74 + 6
-		c.button(bx, ry+9, 74, 26, "Message", "social", false)
+		c.button(bx, ry+9, 74, 26, "Message", "chat:"+f.ID, false)
 	}
 	c.pager(x, y, w, h, page, pages)
 }

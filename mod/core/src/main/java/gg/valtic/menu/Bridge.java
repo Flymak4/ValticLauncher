@@ -36,11 +36,23 @@ public final class Bridge {
         }
     }
 
+    /** Actions are sent one after another, so typed letters arrive in order. */
+    private static final java.util.concurrent.ExecutorService QUEUE = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "valtic-actions");
+        t.setDaemon(true);
+        return t;
+    });
+
     public static void action(String name) {
         if (!available()) return;
-        HTTP.sendAsync(req("/action?do=" + URLEncoder.encode(name, StandardCharsets.UTF_8))
-                .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding())
-                .thenRun(MenuClient::kick);
+        QUEUE.execute(() -> {
+            try {
+                HTTP.send(req("/action?do=" + URLEncoder.encode(name, StandardCharsets.UTF_8))
+                        .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
+            } catch (Exception ignored) {
+            }
+            MenuClient.kick();
+        });
     }
 
     private static HttpRequest.Builder req(String path) {

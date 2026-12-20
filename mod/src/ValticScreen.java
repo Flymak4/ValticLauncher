@@ -181,12 +181,133 @@ public class ValticScreen extends Screen {
         }
     }
 
-    public ValticScreen() { super(Component.literal("Valtic")); }
+    /** true: the friends screen (Right Shift), drawn over the game. */
+    private final boolean social;
+    private final Screen parent;
+
+    public ValticScreen() { this(false, null); }
+
+    public ValticScreen(boolean social, Screen parent) {
+        super(Component.literal(social ? "Valtic Friends" : "Valtic"));
+        this.social = social;
+        this.parent = parent;
+    }
 
     @Override
     protected void init() {
         Minecraft mc = Minecraft.getInstance();
+        MenuClient.use(social ? "/social" : "/menu");
         MenuClient.want(mc.getWindow().getWidth(), mc.getWindow().getHeight());
+    }
+
+    @Override
+    public void onClose() {
+        if (social) {
+            MenuClient.use("/menu");
+            open(parent);
+        } else {
+            super.onClose();
+        }
+    }
+
+    // ---- keyboard, read straight from the window so it works the same on every version ----
+
+    // {glfw key, SDL scancode, normal char, shifted char (UK layout)}
+    private static final int[][] KEYS;
+    static {
+        java.util.List<int[]> k = new java.util.ArrayList<>();
+        for (int i = 0; i < 26; i++) k.add(new int[]{65 + i, 4 + i, 'a' + i, 'A' + i});
+        String sh = "!\"£$%^&*(";
+        for (int i = 0; i < 9; i++) k.add(new int[]{49 + i, 30 + i, '1' + i, sh.charAt(i)});
+        k.add(new int[]{48, 39, '0', ')'});
+        int[][] more = {{32, 44, ' ', ' '}, {45, 45, '-', '_'}, {61, 46, '=', '+'}, {91, 47, '[', '{'}, {93, 48, ']', '}'},
+                {92, 50, '#', '~'}, {92, 49, '#', '~'}, {59, 51, ';', ':'}, {39, 52, '\'', '@'}, {96, 53, '`', '¬'},
+                {44, 54, ',', '<'}, {46, 55, '.', '>'}, {47, 56, '/', '?'}, {161, 100, '\\', '|'}};
+        for (int[] m : more) k.add(m);
+        KEYS = k.toArray(new int[0][]);
+    }
+    static final int[] K_ENTER = {257, 40}, K_PAD_ENTER = {335, 88}, K_BACK = {259, 42}, K_LSHIFT = {340, 225}, K_RSHIFT = {344, 229};
+
+    private static java.lang.reflect.Method sdlKeys;
+
+    /** Is this key held right now? k = {glfw key, SDL scancode}. */
+    static boolean keyDown(int[] k) {
+        try {
+//#if MC>=260300
+            if (sdlKeys == null) {
+                for (java.lang.reflect.Method m : Class.forName("org.lwjgl.sdl.SDLKeyboard").getMethods())
+                    if (m.getName().equals("SDL_GetKeyboardState") && m.getParameterCount() <= 1) { sdlKeys = m; break; }
+            }
+            Object r = sdlKeys.getParameterCount() == 0 ? sdlKeys.invoke(null)
+                    : sdlKeys.invoke(null, org.lwjgl.BufferUtils.createIntBuffer(1));
+            java.nio.ByteBuffer b = (java.nio.ByteBuffer) r;
+            return b != null && k[1] < b.capacity() && b.get(k[1]) != 0;
+//#elif MC>=12109
+            return org.lwjgl.glfw.GLFW.glfwGetKey(Minecraft.getInstance().getWindow().handle(), k[0]) == 1;
+//#else
+            return org.lwjgl.glfw.GLFW.glfwGetKey(Minecraft.getInstance().getWindow().getWindow(), k[0]) == 1;
+//#endif
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean rsHeld = true, rsOther;
+
+    /** Right Shift tapped on its own (released with no other key pressed meanwhile). */
+    static boolean rightShiftTapped() {
+        boolean down = keyDown(K_RSHIFT);
+        boolean tapped = false;
+        if (down) {
+            if (!rsHeld) rsOther = false;
+            for (int[] k : KEYS) if (keyDown(k)) { rsOther = true; break; }
+        } else if (rsHeld && !rsOther) {
+            tapped = true;
+        }
+        if (!down && rsHeld) rsOther = true;   // reset for next time
+        rsHeld = down;
+        return tapped;
+    }
+
+    /** Called every game tick by the loader entrypoint: Right Shift opens the friends screen. */
+    public static void clientTick() {
+        if (!Bridge.available()) return;
+        Minecraft mc = Minecraft.getInstance();
+//#if MC>=260200
+        Screen cur = mc.gui.screen();
+//#else
+        Screen cur = mc.screen;
+//#endif
+        if (cur instanceof ValticScreen) return;   // it polls itself every frame
+        if (rightShiftTapped() && cur == null && mc.level != null) open(new ValticScreen(true, null));
+    }
+
+    private final java.util.Map<Integer, Long> keyAt = new java.util.HashMap<>();
+    private boolean keysReady;
+
+    /** Typing in the friends screen: sends letters, Backspace and Enter to the launcher. */
+    private void pollTyping() {
+        long now = System.currentTimeMillis();
+        boolean shift = keyDown(K_LSHIFT) || keyDown(K_RSHIFT);
+        StringBuilder typed = new StringBuilder();
+        for (int i = 0; i < KEYS.length; i++) {
+            if (rep(i, keyDown(KEYS[i]), now)) typed.append((char) (shift ? KEYS[i][3] : KEYS[i][2]));
+        }
+        boolean back = rep(1000, keyDown(K_BACK), now);
+        boolean enter = rep(1001, keyDown(K_ENTER) || keyDown(K_PAD_ENTER), now);
+        if (!keysReady) { keysReady = true; return; }   // ignore keys already held when it opened
+        if (typed.length() > 0) Bridge.action("s:type:" + typed);
+        if (back) Bridge.action("s:back");
+        if (enter) Bridge.action("s:enter");
+    }
+
+    /** Key press with auto-repeat: true on the press, then every 35 ms after 450 ms held. */
+    private boolean rep(int id, boolean down, long now) {
+        Long at = keyAt.get(id);
+        if (!down) { keyAt.remove(id); return false; }
+        if (at == null) { keyAt.put(id, now); return true; }
+        if (now - at >= 450) { keyAt.put(id, now - 450 + 35); return true; }
+        return false;
     }
 
     private void upload() {
@@ -194,7 +315,7 @@ public class ValticScreen extends Screen {
         MenuClient.Frame f = MenuClient.frame;
         gen = MenuClient.gen;
         try {
-            Tex b = shown != null && base != null && shown.baseKey.equals(f.baseKey) ? base : new Tex("base", f.base);
+            Tex b = social ? base : shown != null && base != null && shown.baseKey.equals(f.baseKey) ? base : new Tex("base", f.base);
             Tex u = new Tex("ui", f.ui);
             if (base != null && b != base) base.close();
             if (ui != null) ui.close();
@@ -257,12 +378,22 @@ public class ValticScreen extends Screen {
         if (down && !wasDown) { pendX = mx; pendY = my; pending = true; }
         wasDown = down;
         MenuClient.Frame f = shown;
-        if (f == null || !f.bg) panorama(g, pt);
-        if (f == null || base == null || ui == null) return;
+        if (social) {
+            if (Minecraft.getInstance().level == null) panorama(g, pt);
+            g.fill(0, 0, width, height, 0x99000000);
+            pollTyping();
+            if (rightShiftTapped()) { onClose(); return; }
+        } else {
+            if (rightShiftTapped()) { open(new ValticScreen(true, this)); return; }
+            if (f == null || !f.bg) panorama(g, pt);
+        }
+        if (f == null || ui == null) return;
         double s = scale();
-        draw(g, base, 0, 0, width, height, 0, 0, base.w, base.h);
-        drawAnim(g, f, s);
-        drawPlayer(g, f, s, mx, my);
+        if (!social) draw(g, base, 0, 0, width, height, 0, 0, base.w, base.h);
+        if (!social) {
+            drawAnim(g, f, s);
+            drawPlayer(g, f, s, mx, my);
+        }
         draw(g, ui, 0, 0, width, height, 0, 0, ui.w, ui.h);
         MenuClient.Rect r = MenuClient.hit(f, mx * s, my * s);
         if (r != null && r.hover != 0) {
@@ -427,7 +558,10 @@ public class ValticScreen extends Screen {
 //#endif
             case "quit" -> mc.stop();
             default -> {
-                if (a.startsWith("join:")) {
+                if (a.startsWith("chat:")) {
+                    if (a.length() > 5) Bridge.action("s:sel:" + a.substring(5));
+                    open(new ValticScreen(true, this));
+                } else if (a.startsWith("join:")) {
                     String addr = a.substring(5);
 //#if MC>=12002
                     ServerData data = new ServerData(addr, addr, ServerData.Type.OTHER);
@@ -454,7 +588,7 @@ public class ValticScreen extends Screen {
     }
 
     @Override
-    public boolean shouldCloseOnEsc() { return false; }
+    public boolean shouldCloseOnEsc() { return social; }
 
     @Override
     public boolean isPauseScreen() { return false; }

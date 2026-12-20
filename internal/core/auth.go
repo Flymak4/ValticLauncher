@@ -62,6 +62,9 @@ func LoadSession() *Session {
 }
 
 func SaveSession(s *Session) {
+	if s != nil {
+		SetMenuCapes(s.Capes)
+	}
 	accMu.Lock()
 	defer accMu.Unlock()
 	if s == nil {

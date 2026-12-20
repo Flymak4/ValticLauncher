@@ -1,7 +1,6 @@
 package core
 
 import (
-	"time"
 	"bufio"
 	"context"
 	"fmt"
@@ -10,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Settings the player can change.
@@ -111,6 +111,8 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 	if port, tok := StartBridge(); port != 0 {
 		cmd.Env = append(os.Environ(), fmt.Sprintf("VALTIC_PORT=%d", port), "VALTIC_TOKEN="+tok)
 	}
+	SyncOptionsIn(dir)
+	defer SyncOptionsOut(dir)
 	hideWindow(cmd)
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout

@@ -39,6 +39,9 @@ func NewApp() *App { return &App{} }
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.session = core.LoadSession()
+	if a.session != nil {
+		core.SetMenuCapes(a.session.Capes)
+	}
 	core.CleanupOldBuild()
 	go core.EnsureStartMenuShortcut()
 	go a.updateLoop()
@@ -47,6 +50,20 @@ func (a *App) startup(ctx context.Context) {
 	go a.watchLoop()
 	a.hotkey = core.ListenHotkey(a.ToggleOverlay)
 	core.StartBridge()
+	core.WardrobeWear = func(id, variant, cape string) {
+		for _, sk := range core.ListSkins() {
+			if sk.ID != id {
+				continue
+			}
+			if sk.Variant != variant {
+				_, _ = core.SaveSkin(id, "", variant, sk.Data)
+			}
+			core.MenuSkinChanged(id)
+			if err := a.ApplySkin(id, sk.Data, variant, cape); err != nil {
+				core.Notify("Skin not changed", err.Error())
+			}
+		}
+	}
 	core.OnBridgeAction("overlay", a.ToggleOverlay)
 	core.OnBridgeAction("social", a.ToggleOverlay)
 	core.OnBridgePrefix("skin:", func(id string) {
@@ -72,6 +89,9 @@ func (a *App) startup(ctx context.Context) {
 	})
 	core.OnBridgeAction("mute", func() { a.emit("call-action", "mute") })
 	core.OnBridgeAction("hangup", func() { a.emit("call-action", "hangup") })
+	core.OnBridgeAction("accept", func() { a.emit("call-action", "accept") })
+	core.OnBridgeAction("decline", func() { a.emit("call-action", "decline") })
+	core.OnBridgePrefix("callstart:", func(arg string) { a.emit("call-action", "call:"+arg) })
 }
 
 // updateLoop installs an update found at startup straight away (so a new

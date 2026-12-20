@@ -27,6 +27,7 @@ type CallState struct {
 	Title   string   `json:"title"`
 	Members []Member `json:"members"`
 	Muted   bool     `json:"muted"`
+	Ring    string   `json:"ring"` // who is calling, while it rings
 }
 
 type Member struct {
@@ -97,7 +98,7 @@ func StartBridge() (int, string) {
 			return
 		}
 		do := r.URL.Query().Get("do")
-		if menuAction(do) {
+		if menuAction(do) || socialAction(do) || wardrobeAction(do) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -118,6 +119,7 @@ func StartBridge() (int, string) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	registerMenuRoutes(mux, auth)
+	registerSocialRoutes(mux, auth)
 	srv := &http.Server{Handler: mux, ReadTimeout: 5 * time.Second, WriteTimeout: 60 * time.Second}
 	go srv.Serve(ln)
 	return brPort, brToken
@@ -127,7 +129,11 @@ func StartBridge() (int, string) {
 func OnBridgeAction(name string, fn func()) { brMu.Lock(); brActions[name] = fn; brMu.Unlock() }
 
 // OnBridgePrefix handles actions like "skin:<id>".
-func OnBridgePrefix(prefix string, fn func(arg string)) { brMu.Lock(); brPrefix[prefix] = fn; brMu.Unlock() }
+func OnBridgePrefix(prefix string, fn func(arg string)) {
+	brMu.Lock()
+	brPrefix[prefix] = fn
+	brMu.Unlock()
+}
 
 func SetCallState(c CallState) { brMu.Lock(); brCall = c; brMu.Unlock() }
 func SetNews(s string) {

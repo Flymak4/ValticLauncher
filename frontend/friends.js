@@ -328,11 +328,11 @@ const CALL = {
       if (!this.loop) this.loop = setInterval(() => this.meter(), 120);
     } catch (e) {}
   },
-  report() {
-    const now = Date.now(); if (now - (this.lastReport || 0) < 500) return; this.lastReport = now;
+  report(force) {
+    const now = Date.now(); if (!force && now - (this.lastReport || 0) < 500) return; this.lastReport = now;
     const talking = id => { const el = document.querySelector(`#callBar [data-p="${id}"]`); return !!(el && el.classList.contains('talk')); };
     try {
-      go().SetCallState({ inCall: !!this.room, title: this.title || '', muted: this.muted,
+      go().SetCallState({ inCall: !!this.room, title: this.title || '', muted: this.muted, ring: this.ringing ? this.ringing.title : '',
         members: this.room ? [{ name: F.state && F.state.me ? F.state.me.name : 'You', talking: talking('me') }, ...[...this.peers.keys()].map(id => ({ name: nameOf(id), talking: talking(id) }))] : [] });
     } catch (e) {}
   },
@@ -369,11 +369,12 @@ const CALL = {
     el.innerHTML = `<img src="${head(r.room.startsWith('g:') ? uuidOf(r.from) : uuidOf(r.from))}"><div><b>${esc(r.title)}</b><span>${r.room.startsWith('g:') ? esc(nameOf(r.from)) + ' started a group call' : 'Incoming call'}</span></div>
       <button class="cbb end" data-r="no" title="Decline">${I.hang}</button><button class="cbb yes" data-r="yes" title="Accept">${I.call}</button>`;
     el.classList.add('on');
+    this.report(true);
     this.tone(true);
     clearTimeout(this.ringOff);
     this.ringOff = setTimeout(() => { if (this.ringing === r) { this.stopRing(); toast('Missed call from ' + nameOf(r.from)); } }, 35000);
   },
-  stopRing() { this.ringing = null; $('#ringBox').classList.remove('on'); this.tone(false); },
+  stopRing() { this.ringing = null; $('#ringBox').classList.remove('on'); this.tone(false); this.report(true); },
   tone(on) {
     clearInterval(this.toneTimer);
     if (!on) return;
@@ -456,7 +457,16 @@ function build() {
   F.timer = setInterval(refresh, 15000);
   const rt = window.runtime;
   rt.EventsOn('signals', onSignals);
-  rt.EventsOn('call-action', a => { if (a === 'mute') CALL.toggleMute(); else if (a === 'hangup') CALL.hangup(); });
+  rt.EventsOn('call-action', a => {
+    if (a === 'mute') CALL.toggleMute();
+    else if (a === 'hangup') CALL.hangup();
+    else if (a === 'accept') CALL.accept();
+    else if (a === 'decline') CALL.decline();
+    else if (a.startsWith('call:')) {   // from the in-game friends screen: call:<id>:<name>
+      const [, id, ...rest] = a.split(':');
+      CALL.start('dm:' + [F.me, id].sort().join(':'), [id], rest.join(':') || nameOf(id));
+    }
+  });
   rt.EventsOn('friends-update', () => { refresh(); if (F.chat) pull(); });
   rt.EventsOn('overlay', on => {
     document.body.classList.toggle('overlay', on);

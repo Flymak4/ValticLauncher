@@ -56,7 +56,18 @@ public final class MenuClient {
 
     private MenuClient() {}
 
+    /** "/menu" for the title screen, "/social" for the friends screen. */
+    private static volatile String prefix = "/menu";
+
     public static void want(int w, int h) { wantW = w; wantH = h; start(); }
+
+    public static synchronized void use(String p) {
+        if (p.equals(prefix)) return;
+        prefix = p;
+        frame = null;
+        gen++;
+        kick();
+    }
 
     public static synchronized void start() {
         if (started || !Bridge.available()) return;
@@ -68,15 +79,18 @@ public final class MenuClient {
 
     private static void loop() {
         int haveW = 0, haveH = 0, haveRev = -1;
+        String havePrefix = "";
         while (true) {
             try {
                 int w = wantW, h = wantH;
+                String pre = prefix;
+                if (!pre.equals(havePrefix)) { haveRev = -1; havePrefix = pre; }
                 if (w > 0 && h > 0) {
-                    HttpResponse<String> rv = Bridge.get("/menu/rev");
+                    HttpResponse<String> rv = Bridge.get(pre + "/rev");
                     int rev = rv != null && rv.statusCode() == 200 ? Integer.parseInt(rv.body().trim()) : -1;
                     if (rev != -1 && (rev != haveRev || w != haveW || h != haveH)) {
-                        Frame f = fetch(w, h);
-                        if (f != null) {
+                        Frame f = fetch(pre, w, h);
+                        if (f != null && pre.equals(prefix)) {
                             frame = f;
                             gen++;
                             haveW = w; haveH = h; haveRev = f.rev;
@@ -89,9 +103,9 @@ public final class MenuClient {
         }
     }
 
-    private static Frame fetch(int w, int h) throws Exception {
+    private static Frame fetch(String pre, int w, int h) throws Exception {
         String q = "?w=" + w + "&h=" + h;
-        HttpResponse<String> lr = Bridge.get("/menu/layout" + q);
+        HttpResponse<String> lr = Bridge.get(pre + "/layout" + q);
         if (lr == null || lr.statusCode() != 200) return null;
         JsonObject o = JsonParser.parseString(lr.body()).getAsJsonObject();
         Frame f = new Frame();
@@ -129,9 +143,10 @@ public final class MenuClient {
         f.frames = Math.max(1, p.get("frames").getAsInt());
         Frame old = frame;
         if (old != null && old.baseKey.equals(f.baseKey) && old.base != null) f.base = old.base;
-        else f.base = bytes("/menu/frame.png" + q + "&layer=base");
-        f.ui = bytes("/menu/frame.png" + q + "&layer=ui");
+        else f.base = bytes(pre + "/frame.png" + q + "&layer=base");
+        f.ui = bytes(pre + "/frame.png" + q + "&layer=ui");
         if (f.base == null || f.ui == null) return null;
+        if (!pre.equals("/menu")) return f;
         if (!f.skinKey.equals(skinKey)) loadSkin(f.skinKey);
         if (f.aw > 0 && !f.animKey.isEmpty() && !f.animKey.equals(animKey)) loadAnim(f.animKey);
         return f;

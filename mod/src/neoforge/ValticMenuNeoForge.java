@@ -5,6 +5,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -14,5 +15,6 @@ public class ValticMenuNeoForge {
         NeoForge.EVENT_BUS.addListener(ScreenEvent.Opening.class, e -> {
             if (e.getNewScreen() instanceof TitleScreen) e.setNewScreen(new ValticScreen());
         });
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> ValticScreen.clientTick());
     }
 }

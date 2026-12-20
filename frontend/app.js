@@ -38,7 +38,8 @@ const noteArt = v => { const n = [v, groupKey(v)].map(x => st.notes[x]).find(n =
 // Official update wallpapers, downloaded at build time into art/ (see tools/fetch_art.py).
 const localKey = v => { const idx = st.art || {}; if (idx[v]) return v; const d = dropName(v);
   const same = Object.keys(idx).find(k => groupKey(k) === groupKey(v) && dropName(k) === d); return same || (idx[groupKey(v)] && dropName(groupKey(v)) === d ? groupKey(v) : ''); };
-const localArt = (v, kind) => { const k = localKey(v); return k && (st.art[k] || []).includes(kind) ? `art/${k.replace(/\./g, '_')}-${kind}.webp` : ''; };
+const ARTOVERRIDE = { '1.11': KEYART_BASE + KEYART['Tricky Trials'] };
+const localArt = (v, kind) => { if (ARTOVERRIDE[groupKey(v)]) return ARTOVERRIDE[groupKey(v)]; const k = localKey(v); return k && (st.art[k] || []).includes(kind) ? `art/${k.replace(/\./g, '_')}-${kind}.webp` : ''; };
 const OLDBLOCK = { '1.11': 'obsidian', '1.10': 'ice', '1.9': 'stone', '1.8': 'planks' };
 const artFor = v => localArt(v, 'wide') || keyArt(v) || noteArt(v);
 // CSS background with fallback: if the key art fails to load, the screenshot underneath shows.
@@ -506,7 +507,7 @@ async function init() {
   if (load('loader') === 'fabric') { st.loader = 'fabric'; $$('#loader button').forEach(x => x.classList.toggle('on', x.dataset.l === 'fabric')); }
   const [m, a] = await Promise.allSettled([go().Versions(), go().Art()]);
   if (a.status === 'fulfilled') (a.value || []).forEach(e => { if (e.version && !st.notes[e.version]) st.notes[e.version] = e; });
-  if (m.status === 'fulfilled') { st.releases = m.value.versions.filter(v => v.type === 'release' && newerThan(v.id, '1.8.8')).sort((x, y) => (y.releaseTime || '').localeCompare(x.releaseTime || '')); st.groups = buildGroups(st.releases); }
+  if (m.status === 'fulfilled') { st.releases = m.value.versions.filter(v => v.type === 'release' && newerThan(v.id, '1.11.1')).sort((x, y) => (y.releaseTime || '').localeCompare(x.releaseTime || '')); st.groups = buildGroups(st.releases); }
   await loadInstances();
   renderHomeVersions();
   const want = 'i:valtic-smp'; // the official pack is selected every time the launcher opens
