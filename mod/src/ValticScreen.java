@@ -167,6 +167,19 @@ public class ValticScreen extends Screen {
     private String rasterSkin = "";
     private final long start = System.nanoTime();
     private int lastMx = -1, lastMy = -1;
+    private boolean wasDown = true;   // ignore a button already held when the menu opens
+    private long lastClick;
+    private volatile boolean pending;
+    private int pendX, pendY;
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (pending) {   // act outside of drawing
+            pending = false;
+            clickOnce(pendX, pendY);
+        }
+    }
 
     public ValticScreen() { super(Component.literal("Valtic")); }
 
@@ -238,6 +251,11 @@ public class ValticScreen extends Screen {
         upload();
         lastMx = mx;
         lastMy = my;
+        // Backup click detection: read the left mouse button straight from the window,
+        // in case this Minecraft version doesn't pass clicks to the screen.
+        boolean down = leftDown();
+        if (down && !wasDown) { pendX = mx; pendY = my; pending = true; }
+        wasDown = down;
         MenuClient.Frame f = shown;
         if (f == null || !f.bg) panorama(g, pt);
         if (f == null || base == null || ui == null) return;
@@ -333,16 +351,43 @@ public class ValticScreen extends Screen {
         return (double) Minecraft.getInstance().getWindow().getGuiScale();
     }
 
+    private static java.lang.reflect.Method sdlState;
+
+    private static boolean leftDown() {
+        try {
+//#if MC>=260300
+            if (sdlState == null)
+                sdlState = Class.forName("org.lwjgl.sdl.SDLMouse").getMethod("SDL_GetMouseState", java.nio.FloatBuffer.class, java.nio.FloatBuffer.class);
+            return (((Number) sdlState.invoke(null, null, null)).intValue() & 1) != 0;
+//#elif MC>=12109
+            return org.lwjgl.glfw.GLFW.glfwGetMouseButton(Minecraft.getInstance().getWindow().handle(), 0) == 1;
+//#else
+            return org.lwjgl.glfw.GLFW.glfwGetMouseButton(Minecraft.getInstance().getWindow().getWindow(), 0) == 1;
+//#endif
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** One click, whichever way it was noticed first. */
+    private boolean clickOnce(double x, double y) {
+        long now = System.currentTimeMillis();
+        if (now - lastClick < 250) return true;
+        boolean hit = click(x, y);
+        if (hit) lastClick = now;
+        return hit;
+    }
+
 //#if MC>=12109
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean doubled) {
-        if (e.button() == 0 && click(lastMx >= 0 ? lastMx : e.x(), lastMy >= 0 ? lastMy : e.y())) return true;
+        if (e.button() == 0 && clickOnce(lastMx >= 0 ? lastMx : e.x(), lastMy >= 0 ? lastMy : e.y())) return true;
         return super.mouseClicked(e, doubled);
     }
 //#else
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        if (button == 0 && click(lastMx >= 0 ? lastMx : x, lastMy >= 0 ? lastMy : y)) return true;
+        if (button == 0 && clickOnce(lastMx >= 0 ? lastMx : x, lastMy >= 0 ? lastMy : y)) return true;
         return super.mouseClicked(x, y, button);
     }
 //#endif

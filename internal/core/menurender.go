@@ -29,8 +29,8 @@ var menuFonts embed.FS
 
 // Where things sit on the background picture, as fractions of the picture.
 const (
-	boardCX, boardTop                = 0.5117, 0.461 // news board text
-	playerCX, playerFeet, playerTall = 0.854, 0.856, 0.338
+	boardX0, boardY0, boardX1, boardY1 = 0.712, 0.33, 0.968, 0.72 // flat face of the news board
+	playerCX, playerFeet, playerTall   = 0.555, 0.835, 0.30
 )
 
 // MenuRect is a clickable area of the menu in window pixels.
@@ -636,53 +636,84 @@ func clip(c *mcanvas, s, f string, size, maxW float64) string {
 	return string(r) + "…"
 }
 
-// board writes the news in a pixel font on the wooden sign.
+// board writes the news on the wooden board like painted lettering.
 func (c *mcanvas) board(news string, onPic func(fx, fy float64) (float64, float64), picH float64) {
 	lines := strings.Split(strings.TrimSpace(news), "\n")
 	if len(lines) == 0 || lines[0] == "" {
 		return
 	}
-	cx, top := onPic(boardCX, boardTop)
-	k := picH / 720 // the sign grows with the picture
-	size, maxW := 30*k, 220*k
-	// wrap the title
+	x0, y0 := onPic(boardX0, boardY0)
+	x1, y1 := onPic(boardX1, boardY1)
+	cx, bw, bh := (x0+x1)/2, (x1-x0)*0.82, y1-y0
+	// pick the biggest title size that fits in at most 3 lines
+	size := bh * 0.16
 	var rows []string
-	cur := ""
-	for _, wd := range strings.Fields(lines[0]) {
-		try := strings.TrimSpace(cur + " " + wd)
-		if cur != "" && c.measure(try, "pixelify-700", size, 0) > maxW {
-			rows = append(rows, cur)
-			cur = wd
-		} else {
-			cur = try
+	for ; size > 8; size *= 0.92 {
+		rows = rows[:0]
+		cur := ""
+		for _, wd := range strings.Fields(lines[0]) {
+			try := strings.TrimSpace(cur + " " + wd)
+			if cur != "" && c.measure(try, "pixelify-700", size, 0) > bw {
+				rows = append(rows, cur)
+				cur = wd
+			} else {
+				cur = try
+			}
+		}
+		rows = append(rows, cur)
+		wide := false
+		for _, r := range rows {
+			if c.measure(r, "pixelify-700", size, 0) > bw {
+				wide = true
+			}
+		}
+		if !wide && len(rows) <= 3 {
+			break
 		}
 	}
-	rows = append(rows, cur)
-	shadows := []uint32{0x9e2228, 0x1c6b33}
-	y := top
+	sub := []string{}
+	for _, l := range lines[1:] {
+		if l = strings.TrimSpace(l); l != "" {
+			sub = append(sub, l)
+		}
+	}
+	ss := size * 0.42
+	lh := size * 1.08
+	total := float64(len(rows))*lh + size*0.55 + float64(len(sub))*ss*1.4
+	y := y0 + (bh-total)/2
+	o := math.Max(1, size*0.06) // outline thickness
+	ink := hexc(0xfff1cf, 1)
+	edge := color.NRGBA{38, 22, 8, 230}
+	accents := []uint32{0xd9473f, 0x4fbf6a}
 	for i, r := range rows {
 		w := c.measure(r, "pixelify-700", size, 0)
 		x := cx - w/2
-		c.text(x+3*k, y+3*k, r, "pixelify-700", size, color.NRGBA{40, 20, 5, 90}, size*1.05, 0)
-		c.text(x+2*k, y+2*k, r, "pixelify-700", size, hexc(shadows[i%2], 1), size*1.05, 0)
-		c.text(x, y, r, "pixelify-700", size, hexc(0xfff6e0, 1), size*1.05, 0)
-		y += size * 1.05
-	}
-	// fairy lights
-	dots := []uint32{0xff5a5a, 0xffd34d, 0x5be08a, 0x6fa3ff}
-	dx := cx - (4*6+3*10)*k/2
-	for i, d := range dots {
-		c.box(dx+float64(i)*16*k, y+8*k, 6*k, 6*k, 0, hexc(d, 1))
-	}
-	y += 22 * k
-	for _, l := range lines[1:] {
-		l = strings.TrimSpace(l)
-		if l == "" {
-			continue
+		c.text(x+o*2.2, y+o*2.2, r, "pixelify-700", size, color.NRGBA{10, 6, 2, 110}, lh, 0)
+		for _, d := range [][2]float64{{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, 1}, {-1, 1}, {1, -1}} {
+			c.text(x+d[0]*o, y+d[1]*o, r, "pixelify-700", size, edge, lh, 0)
 		}
-		w := c.measure(l, "inter-600", 13*k, 0)
-		c.text(cx-w/2, y, l, "inter-600", 13*k, hexc(0x3a2410, 1), 16*k, 0)
-		y += 16 * k
+		c.text(x+o*1.3, y+o*1.3, r, "pixelify-700", size, hexc(accents[i%2], 1), lh, 0)
+		c.text(x, y, r, "pixelify-700", size, ink, lh, 0)
+		y += lh
+	}
+	// string lights
+	dots := []uint32{0xff5a5a, 0xffd34d, 0x5be08a, 0x6fa3ff, 0xff5a5a, 0xffd34d, 0x5be08a}
+	ds := size * 0.16
+	dw := float64(len(dots))*ds + float64(len(dots)-1)*ds*1.6
+	for i, d := range dots {
+		dx := cx - dw/2 + float64(i)*ds*2.6
+		c.box(dx-ds*0.4, y+size*0.2-ds*0.4, ds*1.8, ds*1.8, ds*0.9, hexc(d, 0.25))
+		c.box(dx, y+size*0.2, ds, ds, 0, hexc(d, 1))
+	}
+	y += size * 0.55
+	for _, l := range sub {
+		w := c.measure(l, "pixelify-700", ss, 0)
+		x := cx - w/2
+		for _, d := range [][2]float64{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+			c.text(x+d[0]*o*0.6, y+d[1]*o*0.6, l, "pixelify-700", ss, edge, ss*1.4, 0)
+		}
+		c.text(x, y, l, "pixelify-700", ss, hexc(0xe9d9b4, 1), ss*1.4, 0)
+		y += ss * 1.4
 	}
 }
 
