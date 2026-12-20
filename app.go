@@ -111,6 +111,8 @@ func (a *App) startup(ctx context.Context) {
 		}
 	})
 	core.OnBridgeAction("mute", func() { a.emit("call-action", "mute") })
+	core.OnBridgeAction("pvmute", func() { a.emit("pv-mute", true) })
+	core.PvHook = a.emit
 	core.OnBridgeAction("hangup", func() { a.emit("call-action", "hangup") })
 	core.OnBridgeAction("accept", func() { a.emit("call-action", "accept") })
 	core.OnBridgeAction("decline", func() { a.emit("call-action", "decline") })
@@ -283,7 +285,7 @@ func (a *App) Play(version string, fabric bool) string {
 			}
 			a.emit("progress", map[string]any{"stage": "Adding world sharing & voice chat…", "done": 0, "total": 0})
 			core.RestoreMods(filepath.Join(core.GameDir(id), "mods"))
-			core.EnsureMods(filepath.Join(core.GameDir(id), "mods"), version, "fabric", "e4mc", "simple-voice-chat")
+			core.EnsureMods(filepath.Join(core.GameDir(id), "mods"), version, "fabric", "e4mc")
 			core.EnsureMenuMod(filepath.Join(core.GameDir(id), "mods"), version, "fabric")
 			core.EnsureBoost(ctx, filepath.Join(core.GameDir(id), "mods"), version, "fabric", a.emit)
 		}
@@ -323,7 +325,7 @@ func (a *App) PlayInstance(instanceID string) string {
 		} else if in.Loader != "vanilla" {
 			a.emit("progress", map[string]any{"stage": "Adding world sharing & voice chat…", "done": 0, "total": 0})
 			core.RestoreMods(filepath.Join(core.InstanceDir(in.ID), "mods"))
-			core.EnsureMods(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, "e4mc", "simple-voice-chat")
+			core.EnsureMods(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, "e4mc")
 			core.EnsureMenuMod(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader)
 			core.EnsureBoost(ctx, filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, a.emit)
 		}

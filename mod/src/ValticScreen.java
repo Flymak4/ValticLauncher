@@ -254,7 +254,7 @@ public class ValticScreen extends Screen {
         }
     }
 
-    private static boolean rsHeld = true, rsOther;
+    private static boolean rsHeld = true, rsOther = true;   // never counts as a tap on the first tick
 
     /** Right Shift tapped on its own (released with no other key pressed meanwhile). */
     static boolean rightShiftTapped() {
@@ -280,8 +280,33 @@ public class ValticScreen extends Screen {
 //#else
         Screen cur = mc.screen;
 //#endif
+        voiceTick(mc);
         if (cur instanceof ValticScreen) return;   // it polls itself every frame
         if (rightShiftTapped() && cur == null && mc.level != null) open(new ValticScreen(true, null));
+    }
+
+    private static int voiceTicks;
+    private static boolean vHeld = true;
+    static final int[] K_V = {86, 25};
+
+    /** Valtic Voice: tell the launcher where we are on a server (5 times a second); V mutes. */
+    private static void voiceTick(Minecraft mc) {
+        try {
+            boolean v = keyDown(K_V);
+//#if MC>=260200
+            boolean free = mc.gui.screen() == null;
+//#else
+            boolean free = mc.screen == null;
+//#endif
+            if (v && !vHeld && free) Bridge.action("pvmute");
+            vHeld = v;
+            if (++voiceTicks % 4 != 0 || mc.player == null || mc.level == null) return;
+            net.minecraft.client.multiplayer.ServerData sd = mc.getCurrentServer();
+            if (sd == null || mc.isLocalServer()) return;
+            Bridge.pos(sd.ip.toLowerCase(java.util.Locale.ROOT), mc.level.dimension().toString(),
+                    mc.player.getX(), mc.player.getEyeY(), mc.player.getZ(), mc.player.getYRot());
+        } catch (Throwable ignored) {
+        }
     }
 
     private final java.util.Map<Integer, Long> keyAt = new java.util.HashMap<>();

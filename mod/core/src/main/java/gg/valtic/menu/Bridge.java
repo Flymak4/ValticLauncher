@@ -55,6 +55,18 @@ public final class Bridge {
         });
     }
 
+    private static volatile boolean posBusy;
+
+    /** Where the player is, for Valtic Voice. Skipped if the last one hasn't finished. */
+    public static void pos(String srv, String dim, double x, double y, double z, float yaw) {
+        if (!available() || posBusy) return;
+        posBusy = true;
+        String q = "/pos?srv=" + URLEncoder.encode(srv, StandardCharsets.UTF_8) + "&dim=" + URLEncoder.encode(dim, StandardCharsets.UTF_8)
+                + "&x=" + x + "&y=" + y + "&z=" + z + "&yaw=" + yaw;
+        HTTP.sendAsync(req(q).POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding())
+                .whenComplete((r, e) -> posBusy = false);
+    }
+
     private static HttpRequest.Builder req(String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + PORT + path))
                 .timeout(Duration.ofSeconds(8))

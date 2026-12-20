@@ -394,8 +394,119 @@ const CALL = {
   },
 };
 
+// ---------- Valtic Voice: proximity chat in game, only between Valtic Launcher players ----------
+const PV = {
+  server: '', room: '', me: '', stream: null, ac: null, peers: new Map(), pos: null, others: new Map(), muted: false, asked: new Map(),
+  on() { try { return localStorage.getItem('pv') !== 'off'; } catch (e) { return true; } },
+
+  async mic() {
+    if (this.stream) return this.stream;
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    this.stream.getAudioTracks().forEach(t => t.enabled = !this.muted);
+    return this.stream;
+  },
+
+  async update(d) {
+    if (!d.server || !this.on()) return this.stop();
+    if (d.server !== this.server) { this.stop(); this.server = d.server; this.room = ('pv:' + d.server).slice(0, 80); toast('Valtic Voice on: players with Valtic nearby can hear you (V to mute)'); }
+    this.me = d.me;
+    const seen = new Set();
+    for (const o of d.peers || []) { this.others.set(o.user_id, o); seen.add(o.user_id); }
+    for (const id of [...this.others.keys()]) if (!seen.has(id)) { this.others.delete(id); this.drop(id, true); }
+    const mine = this.pos; if (!mine) return;
+    for (const [id, o] of this.others) {
+      const d2 = this.dist(mine, o), near = o.dim === mine.dim && d2 < (this.peers.has(id) ? 72 : 64);
+      if (near && !this.peers.has(id)) {
+        try { await this.mic(); } catch (e) { toast('Valtic Voice couldn\'t use your microphone'); return; }
+        const last = this.asked.get(id) || 0;
+        if (this.me < id && Date.now() - last > 10000) { this.asked.set(id, Date.now()); go().SendSignal(id, this.room, 'join', ''); }
+      } else if (!near && this.peers.has(id)) this.drop(id, true);
+    }
+    this.mix();
+  },
+
+  dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); },
+
+  // volume by distance (full within 4 blocks, silent at 48) and left/right by where they are
+  mix() {
+    const me = this.pos; if (!me) return;
+    for (const [id, p] of this.peers) {
+      const o = this.others.get(id); if (!o || !p.gain) continue;
+      const d = this.dist(me, o);
+      const v = o.dim !== me.dim ? 0 : Math.max(0, Math.min(1, 1 - (d - 4) / 44));
+      p.gain.gain.setTargetAtTime(v * v, this.ac.currentTime, 0.08);
+      const yaw = me.yaw * Math.PI / 180, dx = o.x - me.x, dz = o.z - me.z, len = Math.hypot(dx, dz) || 1;
+      const pan = (dx * -Math.cos(yaw) + dz * -Math.sin(yaw)) / len;
+      p.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan * 0.8)), this.ac.currentTime, 0.08);
+    }
+  },
+
+  peer(id) {
+    let p = this.peers.get(id); if (p) return p;
+    const pc = new RTCPeerConnection({ iceServers: ICE });
+    const audio = new Audio(); audio.muted = true; // Chrome needs the element; sound goes through Web Audio
+    p = { pc, audio, id };
+    this.stream.getTracks().forEach(t => pc.addTrack(t, this.stream));
+    pc.ontrack = e => {
+      audio.srcObject = e.streams[0]; audio.play().catch(() => {});
+      this.ac = this.ac || new AudioContext();
+      const src = this.ac.createMediaStreamSource(e.streams[0]);
+      p.gain = this.ac.createGain(); p.gain.gain.value = 0; p.pan = this.ac.createStereoPanner();
+      src.connect(p.gain).connect(p.pan).connect(this.ac.destination);
+      this.mix();
+    };
+    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) this.drop(id); };
+    this.peers.set(id, p);
+    return p;
+  },
+
+  async onSignal(s) {
+    if (s.room !== this.room || !this.on()) return;
+    if (s.kind === 'leave') return this.drop(s.sender);
+    if (s.kind === 'join') {
+      try { await this.mic(); } catch (e) { return; }
+      if (this.peers.has(s.sender)) this.drop(s.sender);
+      const p = this.peer(s.sender);
+      await p.pc.setLocalDescription(await p.pc.createOffer());
+      await CALL.gathered(p.pc);
+      go().SendSignal(s.sender, this.room, 'offer', JSON.stringify(p.pc.localDescription));
+    } else if (s.kind === 'offer') {
+      try { await this.mic(); } catch (e) { return; }
+      if (this.peers.has(s.sender)) this.drop(s.sender);
+      const p = this.peer(s.sender);
+      await p.pc.setRemoteDescription(JSON.parse(s.payload));
+      await p.pc.setLocalDescription(await p.pc.createAnswer());
+      await CALL.gathered(p.pc);
+      go().SendSignal(s.sender, this.room, 'answer', JSON.stringify(p.pc.localDescription));
+    } else if (s.kind === 'answer') {
+      const p = this.peers.get(s.sender);
+      if (p && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription(JSON.parse(s.payload));
+    }
+  },
+
+  drop(id, tell) {
+    const p = this.peers.get(id); if (!p) return;
+    this.peers.delete(id); this.asked.delete(id);
+    if (tell) go().SendSignal(id, this.room, 'leave', '');
+    try { p.pc.close(); } catch (e) {}
+    p.audio.srcObject = null;
+  },
+
+  stop() {
+    [...this.peers.keys()].forEach(id => this.drop(id, true));
+    if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+    this.server = ''; this.room = ''; this.others.clear();
+  },
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.stream) this.stream.getAudioTracks().forEach(t => t.enabled = !this.muted);
+    toast(this.muted ? 'Valtic Voice: mic off' : 'Valtic Voice: mic on');
+  },
+};
+
 async function onSignals(list) {
-  for (const s of list || []) { try { await CALL.onSignal(s); } catch (e) { console.log('signal', e); } }
+  for (const s of list || []) { try { await (s.room.startsWith('pv:') ? PV.onSignal(s) : CALL.onSignal(s)); } catch (e) { console.log('signal', e); } }
 }
 
 function toggle(open) {
@@ -457,6 +568,9 @@ function build() {
   F.timer = setInterval(refresh, 15000);
   const rt = window.runtime;
   rt.EventsOn('signals', onSignals);
+  rt.EventsOn('pv-peers', d => PV.update(d));
+  rt.EventsOn('pv-pos', p => { PV.pos = p; PV.mix(); });
+  rt.EventsOn('pv-mute', () => PV.toggleMute());
   rt.EventsOn('call-action', a => {
     if (a === 'mute') CALL.toggleMute();
     else if (a === 'hangup') CALL.hangup();
