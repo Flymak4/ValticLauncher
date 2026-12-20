@@ -2325,7 +2325,15 @@ pub fn java_game(
             .join(format!("{id}.json")))
     };
     let vanilla = crate::java_launch::read(&file(&game.minecraft)?)?;
-    let need = crate::java::Need::of(&crate::java_launch::resolve(vanilla, &minecraft)?);
+    // The official Valtic SMP pack targets Minecraft 1.21.1 / NeoForge 21.1.
+    // Pin this profile to Java 21 even if a loader version JSON omits or misstates
+    // javaVersion; use the same runtime for the NeoForge installer and the final game.
+    let need = if crate::valtic_smp::is_smp(instance) {
+        log("Using Java 21 for Valtic SMP".into());
+        crate::java::Need::named("21")?
+    } else {
+        crate::java::Need::of(&crate::java_launch::resolve(vanilla, &minecraft)?)
+    };
     let found = crate::java::pick(
         &need,
         game.home.as_deref(),
