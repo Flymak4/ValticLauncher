@@ -34,6 +34,17 @@ jobs:
           python tools/make_icon.py
           python tools/fetch_art.py || echo '{}' > frontend/art/index.json
           python tools/make_oldart.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build in-game menu mod
+        shell: bash
+        continue-on-error: true
+        run: bash mod/build-mods.sh
       - name: Resolve modules
         run: go mod tidy
       - name: Test core
