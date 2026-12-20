@@ -298,8 +298,8 @@ $('#newInst').onclick = () => {
 };
 async function loadInstances() { try { st.instances = await go().ListInstances() || []; } catch (e) { st.instances = []; } renderInstances(); renderShelf(); }
 
-// ---------- Browse: mods, shader packs, data packs ----------
-const KINDS = { mod: 'mods', shader: 'shader packs', datapack: 'data packs' };
+// ---------- Browse: mods, shader packs, resource packs, data packs ----------
+const KINDS = { mod: 'mods', shader: 'shader packs', resourcepack: 'resource packs', datapack: 'data packs' };
 st.browse = { kind: 'mod', target: '', world: '' };
 function browseTargets() {
   const list = st.instances.map(in_ => ({ id: 'i:' + in_.id, name: in_.name, sub: `${LOADERS[in_.loader]} · ${in_.mc}`, loader: in_.loader, mc: in_.mc, inst: in_ }));
@@ -335,6 +335,7 @@ function renderModsPage() {
   const where = t.version ? `Minecraft ${t.mc} (launches with Fabric once it has mods)` : t.name;
   $('#modHint').textContent = b.kind === 'mod' ? `${LOADERS[t.loader]} mods for ${t.mc}, straight into ${where}.`
     : b.kind === 'shader' ? `Shader packs for ${t.mc}. The shader mod (Iris or Oculus) is added for you.`
+    : b.kind === 'resourcepack' ? `Resource packs for ${t.mc}. Turn them on in Options → Resource Packs in game.`
     : `Data packs for ${t.mc}. They go into the world you pick.`;
   if (b.kind !== 'datapack') searchMods();
 }
@@ -362,7 +363,7 @@ async function searchMods() {
           const files = await go().InstallContent(h.ID, b.kind, b.target, b.world) || [];
           btn.classList.add('done'); btn.textContent = 'Installed';
           let msg = files.length > 1 && b.kind === 'mod' ? `${h.Title} + ${files.length - 1} required mod${files.length > 2 ? 's' : ''} added` : `${h.Title} added`;
-          if (b.target.startsWith('v:') && b.kind !== 'datapack' && st.loader !== 'fabric') {
+          if (b.target.startsWith('v:') && (b.kind === 'mod' || b.kind === 'shader') && st.loader !== 'fabric') {
             st.loader = 'fabric'; store('loader', 'fabric'); $$('#loader button').forEach(x => x.classList.toggle('on', x.dataset.l === 'fabric')); refreshHero();
             msg += ' · switched to Fabric so it loads';
           }

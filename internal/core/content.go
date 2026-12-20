@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Browse: mods, shader packs and data packs from Modrinth, for an instance
+// Browse: mods, shader packs, resource packs and data packs from Modrinth, for an instance
 // ("i:<id>") or a default version ("v:<mc>").
 
 type Target struct {
@@ -43,6 +43,8 @@ func kindDir(kind string) string {
 		return "shaderpacks"
 	case "datapack":
 		return "datapacks"
+	case "resourcepack":
+		return "resourcepacks"
 	}
 	return "mods"
 }
@@ -59,6 +61,8 @@ func SearchContent(query, kind, target string) ([]ModHit, error) {
 		facets = fmt.Sprintf(`[["project_type:shader"],["versions:%s"]]`, t.MC)
 	case "datapack":
 		facets = fmt.Sprintf(`[["project_type:datapack"],["versions:%s"]]`, t.MC)
+	case "resourcepack":
+		facets = fmt.Sprintf(`[["project_type:resourcepack"],["versions:%s"]]`, t.MC)
 	default:
 		if t.Loader == "vanilla" {
 			return nil, fmt.Errorf("vanilla instances can't use mods. Pick a Fabric, Quilt, Forge or NeoForge one, or a default version")
@@ -212,6 +216,8 @@ func InstallContent(projectID, kind, target, world string) ([]string, error) {
 		loaders = []string{"iris", "optifine"}
 	case "datapack":
 		loaders = []string{"datapack"}
+	case "resourcepack":
+		loaders = []string{"minecraft"}
 	default:
 		loaders = modLoaders(t.Loader)
 	}
@@ -235,7 +241,7 @@ func InstallContent(projectID, kind, target, world string) ([]string, error) {
 		if err := getJSON(u, &vs); err != nil {
 			return err
 		}
-		if len(vs) == 0 && kind == "shader" {
+		if len(vs) == 0 && (kind == "shader" || kind == "resourcepack") {
 			// many shader packs don't list every game version: take the newest
 			u = fmt.Sprintf("https://api.modrinth.com/v2/project/%s/version?loaders=%s", pid, url.QueryEscape(string(lj)))
 			_ = getJSON(u, &vs)
