@@ -68,8 +68,10 @@ def main():
     rdir = os.path.join(d, "src/main/resources")
     os.makedirs(jdir)
     os.makedirs(rdir)
-    for name in ["Bridge.java", "MenuClient.java"]:
-        shutil.copy(os.path.join(ROOT, "core/src/main/java/gg/valtic/menu", name), jdir)
+    core = os.path.join(ROOT, "core/src/main/java/gg/valtic/menu")
+    for name in os.listdir(core):
+        if name.endswith(".java"):
+            shutil.copy(os.path.join(core, name), jdir)
     open(os.path.join(jdir, "ValticScreen.java"), "w").write(preprocess(open(os.path.join(ROOT, "src/ValticScreen.java")).read(), mc))
     sub = os.path.join(jdir, loader)
     os.makedirs(sub)
