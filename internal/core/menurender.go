@@ -463,8 +463,8 @@ func RenderMenu(d MenuData, w, h int, bgKey string, needBase bool) (*image.RGBA,
 
 	if d.Tab == "play" {
 	// bottom-left stack (built from the bottom up)
-	left, width := 14.0, 268.0
-	y := 720 - 38.0
+	left, width := 14.0, 290.0
+	y := 720 - 38.0 - 166 - 8 // the continue card sits at the bottom of this column
 	// profile chip
 	y -= 42
 	c.glass(left, y, width, 42, 10, 0.82, 0.07)
@@ -557,7 +557,7 @@ func RenderMenu(d MenuData, w, h int, bgKey string, needBase bool) (*image.RGBA,
 
 	// continue playing card
 	cw, chh := 290.0, 166.0
-	cx, cy := LW-14-cw, 720-38-chh
+	cx, cy := 14.0, 720-38-chh
 	c.glass(cx, cy, cw, chh, 12, 0.82, 0.07)
 	c.text(cx+12, cy+10, "CONTINUE PLAYING", "inter-500", 10, hexc(0x7c849e, 1), 13, 10*0.08)
 	c.box(cx+12, cy+30, 40, 40, 9, hexc(0x2236cc, 1))

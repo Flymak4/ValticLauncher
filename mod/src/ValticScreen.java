@@ -166,6 +166,7 @@ public class ValticScreen extends Screen {
     private int animShown = -1;
     private String rasterSkin = "";
     private final long start = System.nanoTime();
+    private int lastMx = -1, lastMy = -1;
 
     public ValticScreen() { super(Component.literal("Valtic")); }
 
@@ -235,6 +236,8 @@ public class ValticScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
 //#endif
         upload();
+        lastMx = mx;
+        lastMy = my;
         MenuClient.Frame f = shown;
         if (f == null || !f.bg) panorama(g, pt);
         if (f == null || base == null || ui == null) return;
@@ -323,20 +326,23 @@ public class ValticScreen extends Screen {
     }
 //#endif
 
-    private static double scale() {
+    /** Picture pixels per screen unit (the picture always fills the screen). */
+    private double scale() {
+        MenuClient.Frame f = shown;
+        if (f != null && width > 0) return f.w / (double) width;
         return (double) Minecraft.getInstance().getWindow().getGuiScale();
     }
 
 //#if MC>=12109
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean doubled) {
-        if (e.button() == 0 && click(e.x(), e.y())) return true;
+        if (e.button() == 0 && click(lastMx >= 0 ? lastMx : e.x(), lastMy >= 0 ? lastMy : e.y())) return true;
         return super.mouseClicked(e, doubled);
     }
 //#else
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        if (button == 0 && click(x, y)) return true;
+        if (button == 0 && click(lastMx >= 0 ? lastMx : x, lastMy >= 0 ? lastMy : y)) return true;
         return super.mouseClicked(x, y, button);
     }
 //#endif
