@@ -34,6 +34,11 @@ jobs:
           python tools/make_icon.py
           python tools/fetch_art.py || echo '{}' > frontend/art/index.json
           python tools/make_oldart.py
+      - name: Menu fonts
+        shell: bash
+        run: |
+          python -m pip install --quiet fonttools brotli
+          python tools/make_menufonts.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

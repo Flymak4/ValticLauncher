@@ -1,0 +1,28 @@
+name: api-dump
+on:
+  push:
+    branches: [valtic-go]
+    paths: ['.github/workflows/api-dump.yml', 'mod/tools/dump.sh']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Dump
+        run: bash mod/tools/dump.sh out
+      - name: Publish to api-dump branch
+        run: |
+          cd out
+          git init -q -b api-dump
+          git config user.name valtic-bot
+          git config user.email bot@valtic.invalid
+          git add -A
+          git commit -qm "api dump"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" api-dump
