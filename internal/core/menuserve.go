@@ -5,9 +5,9 @@ import (
 	"compress/gzip"
 	"crypto/sha1"
 	"encoding/binary"
-	"image/color"
 	"encoding/json"
 	"image"
+	"image/color"
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -29,7 +30,7 @@ var (
 	mMC      string
 	mRev     = 1
 	mSig     [20]byte
-	mCache   = map[string][]byte{}  // key -> encoded png
+	mCache   = map[string][]byte{} // key -> encoded png
 	mLayouts = map[string]MenuLayout{}
 	mBG      image.Image
 	mBGKey   string
@@ -136,9 +137,8 @@ func menuData() MenuData {
 	d.Call, _ = st["call"].(CallState)
 	d.Hosts, _ = st["hosts"].([]hostInfo)
 	d.Online, _ = st["online"].(int)
-	if mGameDir != "" {
-		d.Server = readServers(mGameDir)
-	}
+	def := DefaultServer // Valtic is always the server the Play button joins
+	d.Server = &def
 	d.Tab, d.Page = mTab, mPage
 	tab, dir, uuid := mTab, mGameDir, mUUID
 	mmu.Unlock()
@@ -148,9 +148,11 @@ func menuData() MenuData {
 	case "social":
 		d.Friends = menuFriends()
 	case "servers":
+		var saved []SavedServer
 		if dir != "" {
-			d.Servers = readServerList(dir)
+			saved = readServerList(dir)
 		}
+		d.Servers = withDefault(saved)
 	case "stats":
 		d.Stats = menuStats(uuid)
 	case "news":
@@ -437,4 +439,17 @@ func (n *nbt) skip(t byte) {
 	default:
 		n.bad = true
 	}
+}
+
+// DefaultServer is Valtic's own server: the Play button joins it and it tops the Servers tab.
+var DefaultServer = SavedServer{Name: "Valtic", IP: "valticsmp.ultramc.co"}
+
+func withDefault(list []SavedServer) []SavedServer {
+	out := []SavedServer{DefaultServer}
+	for _, s := range list {
+		if !strings.EqualFold(strings.TrimSpace(s.IP), DefaultServer.IP) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
