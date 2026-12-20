@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -63,6 +64,28 @@ func (a *App) startup(ctx context.Context) {
 				core.Notify("Skin not changed", err.Error())
 			}
 		}
+	}
+	core.WardrobeAdd = func() string {
+		p, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+			Title:   "Choose a skin (PNG)",
+			Filters: []runtime.FileFilter{{DisplayName: "PNG image", Pattern: "*.png"}},
+		})
+		if err != nil || p == "" {
+			return ""
+		}
+		data, err := core.ReadSkinFile(p)
+		if err != nil {
+			core.Notify("Skin not added", err.Error())
+			return ""
+		}
+		name := strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
+		sk, err := core.SaveSkin("", name, "classic", data)
+		if err != nil {
+			core.Notify("Skin not added", err.Error())
+			return ""
+		}
+		a.emit("skins-changed", nil)
+		return sk.ID
 	}
 	core.OnBridgeAction("overlay", a.ToggleOverlay)
 	core.OnBridgeAction("social", a.ToggleOverlay)

@@ -37,6 +37,18 @@ public final class PlayerRaster {
 
     public boolean hasSkin() { return skin != null; }
 
+    /** Extra turn of the whole body (wardrobe: drag to spin, walking sideways). */
+    public double spin;
+    /** 0 = standing, 1 = walking (legs and arms swing). */
+    public double walk;
+    /** false: keep the head straight (while walking on/off). */
+    public boolean follow = true;
+
+    private int[] cape;   // ARGB, 64x32 (or a multiple)
+    private int cw, ch;
+
+    public void setCape(int[] argb, int w, int h) { cape = argb; cw = w; ch = h; }
+
     /**
      * Advances the animation toward where the mouse is and draws a frame.
      * (mx,my) and the head point are in the same units (window pixels).
@@ -50,6 +62,7 @@ public final class PlayerRaster {
         double tp = Math.atan2(my - headY, screenW * 0.35);   // look up/down
         ty = clamp(ty, -1.0, 1.0);
         tp = clamp(tp, -0.6, 0.6);
+        if (!follow) { ty = 0; tp = 0; }
         double k = 1 - Math.exp(-dt * 9);                     // smooth follow
         yaw += (ty - yaw) * k;
         pitch += (tp - pitch) * k;
@@ -67,7 +80,7 @@ public final class PlayerRaster {
         int part;
     }
 
-    private static final int HEAD = 0, BODY = 1, RARM = 2, LARM = 3, RLEG = 4, LLEG = 5;
+    private static final int HEAD = 0, BODY = 1, RARM = 2, LARM = 3, RLEG = 4, LLEG = 5, CAPE = 6;
 
     private static void box(List<Face> out, int part, double x0, double y0, double z0, double w, double h, double d, int tu, int tv, double inf) {
         int W = (int) w, H = (int) h, D = (int) d;
@@ -112,6 +125,8 @@ public final class PlayerRaster {
             box(m, RLEG, -4, 0, -2, 4, 12, 4, 0, 32, 0.25);
             box(m, LLEG, 0, 0, -2, 4, 12, 4, 0, 48, 0.25);
         }
+        // cape: 10x16x1 hanging from the shoulders at the back (its own texture)
+        box(m, CAPE, -5, 8, 2, 10, 16, 1, 0, 0, 0);
         model = m;
         modelSlim = slim;
         modelLegacy = legacy;
@@ -136,7 +151,7 @@ public final class PlayerRaster {
     }
 
     private double bodyYaw;
-    private double[] limbX = new double[6], limbZ = new double[6];
+    private double[] limbX = new double[7], limbZ = new double[7];
     private double headYaw, headPitch;
 
     private double[] xf(double[] p, int part, boolean normal) {
@@ -148,12 +163,18 @@ public final class PlayerRaster {
             case LARM -> { px = slim ? 5.5 : 6; py = 22; }
             case RLEG -> { px = -2; py = 12; }
             case LLEG -> { px = 2; py = 12; }
+            case CAPE -> { py = 24; }
             default -> { }
         }
         if (!normal) q = new double[]{q[0] - px, q[1] - py, q[2]};
         if (part == HEAD) {
             q = rotX(q, headPitch);
             q = rotY(q, headYaw);
+        } else if (part == CAPE) {
+            if (!normal) q = new double[]{q[0], q[1], q[2] - 2};
+            q = rotX(q, -limbX[CAPE]);
+            if (!normal) q = new double[]{q[0], q[1], q[2] + 2};
+            q = rotY(q, Math.PI);   // built in front, turned round to hang at the back
         } else if (part != BODY) {
             q = rotX(q, limbX[part]);
             q = rotZ(q, limbZ[part]);
@@ -167,7 +188,7 @@ public final class PlayerRaster {
         Arrays.fill(px, 0);
         if (skin == null) return;
         // pose: body turns a bit toward the mouse, the head does the rest
-        bodyYaw = -0.45 + yaw * 0.25;
+        bodyYaw = -0.45 + yaw * 0.25 + spin;
         headYaw = yaw * 0.75;
         headPitch = pitch;
         double sway = Math.sin(time * 1.15);
@@ -175,14 +196,19 @@ public final class PlayerRaster {
         limbZ[LARM] = 0.05 + 0.03 * sway;
         limbX[RARM] = 0.04 * Math.sin(time * 0.9);
         limbX[LARM] = -0.04 * Math.sin(time * 0.9);
-        limbX[RLEG] = 0;
-        limbX[LLEG] = 0;
+        double step = Math.sin(time * 9) * 0.7 * walk;
+        limbX[RLEG] = step;
+        limbX[LLEG] = -step;
+        limbX[RARM] += -step * 0.8;
+        limbX[LARM] += step * 0.8;
+        limbX[CAPE] = 0.12 + 0.35 * walk + 0.04 * Math.sin(time * 1.3);
 
         double ppu = h / 36.0;
         double ox = w / 2.0, oy = h - 2 * ppu;
         List<Face> faces = model();
         List<Object[]> list = new ArrayList<>();
         for (Face f : faces) {
+            if (f.part == CAPE && cape == null) continue;
             double[] n = xf(f.n, f.part, true);
             if (n[2] <= 0.001 || f.fw == 0 || f.fh == 0) continue;
             double[] a = xf(f.p00, f.part, false), b = xf(f.p10, f.part, false), c = xf(f.p01, f.part, false);
@@ -195,6 +221,10 @@ public final class PlayerRaster {
             Face f = (Face) o[1];
             double[] a = (double[]) o[2], b = (double[]) o[3], c = (double[]) o[4];
             double light = (double) o[5];
+            boolean isCape = f.part == CAPE;
+            int[] tex = isCape ? cape : skin;
+            int tw = isCape ? cw : sw, th = isCape ? ch : sh;
+            int ts = isCape ? Math.max(1, cw / 64) : 1;
             double x0 = ox + a[0] * ppu, y0 = oy - a[1] * ppu;
             double x1 = ox + b[0] * ppu, y1 = oy - b[1] * ppu;
             double x2 = ox + c[0] * ppu, y2 = oy - c[1] * ppu;
@@ -217,9 +247,9 @@ public final class PlayerRaster {
                     if (u < 0 || u >= 1) continue;
                     double v = (e1x * qy - e1y * qx) / det;
                     if (v < 0 || v >= 1) continue;
-                    int tu = f.u + (int) (u * f.fw), tv = f.v + (int) (v * f.fh);
-                    if (tu < 0 || tv < 0 || tu >= sw || tv >= sh) continue;
-                    int argb = skin[tv * sw + tu];
+                    int tu = (f.u + (int) (u * f.fw)) * ts, tv = (f.v + (int) (v * f.fh)) * ts;
+                    if (tu < 0 || tv < 0 || tu >= tw || tv >= th) continue;
+                    int argb = tex[tv * tw + tu];
                     if ((argb >>> 24) < 128) continue;
                     int r = Math.min(255, (int) (((argb >> 16) & 255) * light));
                     int g = Math.min(255, (int) (((argb >> 8) & 255) * light));

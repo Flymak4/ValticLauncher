@@ -161,7 +161,7 @@ public class ValticScreen extends Screen {
     private int gen = -1;
     private MenuClient.Frame shown;
     private Tex base, ui;
-    private Tex playerTex, animTex;
+    private Tex playerTex, animTex, panelTex;
     private PlayerRaster raster;
     private int animShown = -1;
     private String rasterSkin = "";
@@ -320,6 +320,10 @@ public class ValticScreen extends Screen {
             if (base != null && b != base) base.close();
             if (ui != null) ui.close();
             base = b; ui = u;
+            Tex pt = f.panel != null ? new Tex("panel", f.panel) : null;
+            if (panelTex != null) panelTex.close();
+            panelTex = pt;
+            if (shown == null || shown.panelKey.isEmpty()) panelAt = System.nanoTime();
             shown = f;
         } catch (Exception ignored) {
         }
@@ -389,12 +393,34 @@ public class ValticScreen extends Screen {
         }
         if (f == null || ui == null) return;
         double s = scale();
-        if (!social) draw(g, base, 0, 0, width, height, 0, 0, base.w, base.h);
+        long nowNs = System.nanoTime();
+        double dt = Math.min(0.1, (nowNs - lastFrame) / 1e9);
+        lastFrame = nowNs;
+        boolean ward = "wardrobe".equals(f.mode);
+        double zk = 1 - Math.exp(-dt * 6);
+        zoom += ((ward ? f.zoom : 1.0) - zoom) * zk;
         if (!social) {
-            drawAnim(g, f, s);
-            drawPlayer(g, f, s, mx, my);
+            if (zoom > 1.001) {
+                double zx = f.px + f.pw / 2.0, zy = f.py + f.ph * 0.55;
+                int uw = (int) (base.w / zoom), vh = (int) (base.h / zoom);
+                int u0 = (int) Math.max(0, Math.min(base.w - uw, zx - zx / zoom));
+                int v0 = (int) Math.max(0, Math.min(base.h - vh, zy - zy / zoom));
+                draw(g, base, 0, 0, width, height, u0, v0, uw, vh);
+            } else {
+                draw(g, base, 0, 0, width, height, 0, 0, base.w, base.h);
+            }
+        }
+        if (!social) {
+            if (zoom < 1.01) drawAnim(g, f, s);
+            drawPlayer(g, f, s, mx, my, dt);
         }
         draw(g, ui, 0, 0, width, height, 0, 0, ui.w, ui.h);
+        if (panelTex != null && f.qw > 0 && ward) {
+            double t = Math.min(1, (nowNs - panelAt) / 1e9 / 0.35);
+            double e = 1 - Math.pow(1 - t, 3);
+            int off = (int) Math.round((1 - e) * (f.qw + 60) / s);
+            draw(g, panelTex, off, 0, width, height, 0, 0, panelTex.w, panelTex.h);
+        }
         MenuClient.Rect r = MenuClient.hit(f, mx * s, my * s);
         if (r != null && r.hover != 0) {
             int x0 = (int) Math.round(r.x / s), y0 = (int) Math.round(r.y / s);
@@ -429,30 +455,102 @@ public class ValticScreen extends Screen {
         }
     }
 
+    private long lastFrame = System.nanoTime(), panelAt;
+    private double zoom = 1;
+    private double rx = -1, ry, rw, rh;          // shown player spot (window px), eases to the layout's
+    private double spin, dragX;
+    private boolean dragging, wasDrag;
+    private String wornKey = "";                  // skin key on the raster
+    private int[] nextSkin;                       // skin waiting to walk in
+    private int nextW, nextH;
+    private boolean nextSlim;
+    private String nextKey = "";
+    private double walkT = -1;                    // walk-off/on clock (s), -1 = still
+    private String capeShown = "";
+    private static final double SIDE = -Math.PI / 2 + 0.45;   // side-on, facing left
+
 //#if MC>=260100
-    private void drawPlayer(GuiGraphicsExtractor g, MenuClient.Frame f, double s, int mx, int my) {
+    private void drawPlayer(GuiGraphicsExtractor g, MenuClient.Frame f, double s, int mx, int my, double dt) {
 //#else
-    private void drawPlayer(GuiGraphics g, MenuClient.Frame f, double s, int mx, int my) {
+    private void drawPlayer(GuiGraphics g, MenuClient.Frame f, double s, int mx, int my, double dt) {
 //#endif
         int[] skin = MenuClient.skin;
         if (skin == null || f.pw <= 0 || f.ph <= 0) return;
         try {
-            double k = Math.min(1.0, 640.0 / f.ph);
-            int rw = Math.max(8, (int) (f.pw * k)), rh = Math.max(8, (int) (f.ph * k));
-            if (raster == null || raster.w != rw || raster.h != rh) {
-                raster = new PlayerRaster(rw, rh);
+            boolean ward = "wardrobe".equals(f.mode);
+            // ease the spot (zooming into the wardrobe, making room for the panel)
+            if (rx < 0) { rx = f.px; ry = f.py; rw = f.pw; rh = f.ph; }
+            double k = 1 - Math.exp(-dt * 7);
+            rx += (f.px - rx) * k; ry += (f.py - ry) * k; rw += (f.pw - rw) * k; rh += (f.ph - rh) * k;
+            double kk = Math.min(1.0, 640.0 / f.ph);
+            int rw2 = Math.max(8, (int) (f.pw * kk)), rh2 = Math.max(8, (int) (f.ph * kk));
+            if (raster == null || raster.w != rw2 || raster.h != rh2) {
+                raster = new PlayerRaster(rw2, rh2);
                 rasterSkin = "";
+                wornKey = "";
                 if (playerTex != null) playerTex.close();
-                playerTex = new Tex("player", rw, rh);
+                playerTex = new Tex("player", rw2, rh2);
             }
-            if (!rasterSkin.equals(MenuClient.skinKey + f.slim)) {
-                raster.setSkin(skin, MenuClient.skinW, MenuClient.skinH, f.slim);
-                rasterSkin = MenuClient.skinKey + f.slim;
+            // a new skin: walk the old one off, then the new one on (wardrobe only)
+            String key = MenuClient.skinKey + f.slim;
+            if (!key.equals(wornKey) && !key.equals(nextKey)) {
+                if (ward && !wornKey.isEmpty() && raster.hasSkin()) {
+                    nextSkin = skin; nextW = MenuClient.skinW; nextH = MenuClient.skinH; nextSlim = f.slim; nextKey = key;
+                    if (walkT < 0 || walkT > 1.0) walkT = 0;
+                } else {
+                    raster.setSkin(skin, MenuClient.skinW, MenuClient.skinH, f.slim);
+                    wornKey = key; nextKey = ""; walkT = -1;
+                }
             }
-            double headX = f.px + f.pw / 2.0, headY = f.py + f.ph - 30.0 * f.ph / 36.0;
+            if (!capeShown.equals(MenuClient.capeKey) || (!ward && !capeShown.isEmpty())) {
+                int[] c = ward ? MenuClient.cape : null;
+                raster.setCape(c, MenuClient.capeW, MenuClient.capeH);
+                capeShown = ward ? MenuClient.capeKey : "";
+            }
+            // drag to spin
+            boolean down = leftDown();
+            double x0 = rx / s, y0 = ry / s, x1 = (rx + rw) / s, y1 = (ry + rh) / s;
+            if (ward && down && !wasDrag && mx >= x0 && mx < x1 && my >= y0 && my < y1 && MenuClient.hit(f, mx * s, my * s) == null) {
+                dragging = true; dragX = mx;
+            }
+            if (!down) dragging = false;
+            wasDrag = down;
+            if (dragging) { spin += (mx - dragX) * 0.025; dragX = mx; }
+            if (!ward) spin *= Math.exp(-dt * 4);
+            // walk off / on
+            double offset = 0, sp = spin, walk = 0;
+            boolean follow = true;
+            if (walkT >= 0) {
+                walkT += dt;
+                double W = width * s * 0.75;
+                if (walkT < 1.0) {                         // old skin walks off to the left
+                    double t = walkT / 1.0;
+                    sp = spin + (SIDE - spin) * Math.min(1, t * 4);
+                    walk = 1; follow = false;
+                    offset = -Math.pow(Math.max(0, t - 0.15) / 0.85, 1.6) * W;
+                } else if (walkT < 2.0) {                  // new skin walks in from the right
+                    if (nextSkin != null) {
+                        raster.setSkin(nextSkin, nextW, nextH, nextSlim);
+                        wornKey = nextKey; nextSkin = null; nextKey = ""; spin = 0;
+                    }
+                    double t = (walkT - 1.0) / 1.0;
+                    sp = SIDE;
+                    walk = 1 - Math.max(0, t - 0.8) * 5; follow = false;
+                    offset = (1 - (1 - Math.pow(1 - t, 2))) * W;
+                } else if (walkT < 2.35) {                 // turn to face you
+                    double t = (walkT - 2.0) / 0.35;
+                    sp = SIDE * (1 - t);
+                } else {
+                    walkT = -1;
+                }
+            }
+            raster.spin = sp;
+            raster.walk = Math.max(0, walk);
+            raster.follow = follow && !dragging;
+            double headX = rx + rw / 2.0 + offset, headY = ry + rh - 30.0 * rh / 36.0;
             raster.update(mx * s, my * s, headX, headY, f.w);
             playerTex.push(raster.px);
-            draw(g, playerTex, (int) Math.round(f.px / s), (int) Math.round(f.py / s), (int) Math.round(f.pw / s), (int) Math.round(f.ph / s), 0, 0, rw, rh);
+            draw(g, playerTex, (int) Math.round((rx + offset) / s), (int) Math.round(ry / s), (int) Math.round(rw / s), (int) Math.round(rh / s), 0, 0, raster.w, raster.h);
         } catch (Exception ignored) {
         }
     }
@@ -584,6 +682,7 @@ public class ValticScreen extends Screen {
     public void removed() {
         super.removed();
         if (playerTex != null) { playerTex.close(); playerTex = null; raster = null; }
+        if (panelTex != null) { panelTex.close(); panelTex = null; }
         if (animTex != null) { animTex.close(); animTex = null; }
     }
 

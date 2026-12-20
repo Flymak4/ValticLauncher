@@ -69,6 +69,9 @@ func wardrobeAction(do string) bool {
 	if !strings.HasPrefix(do, "w:") {
 		return false
 	}
+	if wardrobeToggle(do) {
+		return true
+	}
 	do = do[2:]
 	wMu.Lock()
 	switch {
@@ -228,4 +231,193 @@ func (c *mcanvas) wardrobeEditor(e WardrobeEdit, x, y, w, h float64) {
 		label = "Wear this"
 	}
 	c.button(x+14, y+h-42, w-28, 30, label, "w:wear", e.Changed)
+}
+
+// ---- the wardrobe scene: zoomed-in player, Edit / Previous skins, side panel ----
+
+var (
+	wEdit  bool // side panel open
+	wHeads bool // previous-skins strip open
+
+	// WardrobeAdd is set by the app: asks for a skin file and saves it (returns its id).
+	WardrobeAdd func() string
+)
+
+func wardrobeToggle(do string) bool {
+	switch do {
+	case "w:edit":
+		wMu.Lock()
+		wEdit = !wEdit
+		wMu.Unlock()
+	case "w:heads":
+		wMu.Lock()
+		wHeads = !wHeads
+		wMu.Unlock()
+	case "w:add":
+		if fn := WardrobeAdd; fn != nil {
+			go func() {
+				if id := fn(); id != "" {
+					wardrobeAction("w:sel:" + id)
+				}
+			}()
+		}
+	default:
+		return false
+	}
+	mmu.Lock()
+	bumpUILocked()
+	mmu.Unlock()
+	return true
+}
+
+const wFeet, wTall = 628.0, 430.0
+
+func wardrobePlayer(c *mcanvas, lay *MenuLayout, LW float64) {
+	pw, ph := wTall*0.95, wTall*1.10
+	cx := LW / 2
+	wMu.Lock()
+	if wEdit {
+		cx = (LW - 320) / 2 // make room for the panel
+	}
+	wMu.Unlock()
+	lay.Player.X, lay.Player.Y = int(c.px(cx-pw/2)), int(c.px(wFeet-ph))
+	lay.Player.W, lay.Player.H = int(c.px(pw)), int(c.px(ph))
+	lay.Mode, lay.Zoom = "wardrobe", 1.18
+}
+
+// tbox is a see-through box with a thin edge.
+func (c *mcanvas) tbox(x, y, w, h, r float64) {
+	c.box(x, y, w, h, r, color.NRGBA{255, 255, 255, 34})
+	c.box(x+1, y+1, w-2, h-2, r-1, color.NRGBA{12, 15, 26, 150})
+}
+
+func (c *mcanvas) wardrobeScene(d MenuData, LW float64, lay *MenuLayout) {
+	wMu.Lock()
+	edit, heads := wEdit, wHeads
+	wMu.Unlock()
+	cx := LW / 2
+	if edit {
+		cx = (LW - 320) / 2
+	}
+	// buttons under the character
+	bw := 300.0
+	c.tbox(cx-bw/2, wFeet+14, bw, 44, 12)
+	el := "Edit"
+	if edit {
+		el = "Done"
+	}
+	c.button(cx-bw/2+8, wFeet+22, 120, 28, el, "w:edit", true)
+	hl := "Previous skins"
+	if heads {
+		hl = "Hide skins"
+	}
+	c.button(cx-bw/2+136, wFeet+22, bw-144, 28, hl, "w:heads", false)
+	hw := c.measure("Drag the character to spin it", "inter-500", 10, 0)
+	c.text(cx-hw/2, wFeet+62, "Drag the character to spin it", "inter-500", 10, hexc(0xcfd4e3, 0.85), 14, 0)
+
+	// previous skins: heads on the left
+	if heads && len(d.Skins) > 0 {
+		cols, sz, gap := 3, 56.0, 10.0
+		rows := (len(d.Skins) + cols - 1) / cols
+		maxRows := int((560 - 60) / (sz + 24 + gap))
+		if rows > maxRows {
+			rows = maxRows
+		}
+		pw := float64(cols)*(sz+gap) + gap + 8
+		ph := 44 + float64(rows)*(sz+24+gap)
+		x0, y0 := 24.0, 92.0
+		c.tbox(x0, y0, pw, ph, 14)
+		c.text(x0+14, y0+12, "Previous skins", "inter-700", 12, hexc(0xe9ecf5, 1), 18, 0)
+		ed := wardrobeEdit(d.Skins)
+		for i, sk := range d.Skins {
+			if i >= rows*cols {
+				break
+			}
+			hx := x0 + gap + 4 + float64(i%cols)*(sz+gap)
+			hy := y0 + 40 + float64(i/cols)*(sz+24+gap)
+			if sk.ID == ed.ID {
+				c.box(hx-3, hy-3, sz+6, sz+6, 10, hexc(0x3a5bff, 0.95))
+			}
+			if sk.Img != nil {
+				c.skinFace(sk.Img, hx, hy, sz, 8)
+			}
+			c.text(hx, hy+sz+3, clip(c, sk.Name, "inter-500", 9, sz+8), "inter-500", 9, hexc(0xcfd4e3, 1), 14, 0)
+			c.hit(hx-3, hy-3, sz+6, sz+22, 8, "w:sel:"+sk.ID, 0x14ffffff)
+		}
+	}
+
+	// the side panel, on its own layer so the game can slide it in
+	if edit {
+		px, py, pw, ph := LW-24-296, 76.0, 296.0, 600.0
+		ui := c.img
+		rects := len(c.rects)
+		c.img = image.NewRGBA(ui.Bounds())
+		c.tbox(px, py, pw, ph, 16)
+		e := wardrobeEdit(d.Skins)
+		c.text(px+18, py+14, "Edit skin", "inter-700", 15, hexc(0xe9ecf5, 1), 22, 0)
+		c.text(px+18, py+38, clip(c, e.Name, "inter-500", 11, pw-36), "inter-500", 11, hexc(0x8a92ab, 1), 16, 0)
+		yy := py + 70
+		c.text(px+18, yy, "Arms", "inter-600", 11, hexc(0x8a92ab, 1), 16, 0)
+		yy += 20
+		half := (pw - 36 - 8) / 2
+		c.button(px+18, yy, half, 30, "Wide", "w:arms:classic", e.Variant == "classic")
+		c.button(px+18+half+8, yy, half, 30, "Slim", "w:arms:slim", e.Variant == "slim")
+		yy += 48
+		c.text(px+18, yy, "Cape", "inter-600", 11, hexc(0x8a92ab, 1), 16, 0)
+		yy += 20
+		opts := append([]CapeCard{{ID: "none", Name: "No cape"}}, e.Capes...)
+		sz, gap := 46.0, 8.0
+		per := int((pw - 36 + gap) / (sz + gap))
+		for i, cp := range opts {
+			bx := px + 18 + float64(i%per)*(sz+gap)
+			by := yy + float64(i/per)*(sz+gap)
+			if by+sz > py+ph-150 {
+				break
+			}
+			bg := color.NRGBA{255, 255, 255, 16}
+			if cp.ID == e.Cape {
+				bg = hexc(0x3a5bff, 0.9)
+			}
+			c.box(bx, by, sz, sz, 8, bg)
+			if cp.ID == "none" {
+				c.line(bx+14, by+14, bx+sz-14, by+sz-14, 2, hexc(0xb7bdd0, 1))
+				c.line(bx+sz-14, by+14, bx+14, by+sz-14, 2, hexc(0xb7bdd0, 1))
+			} else {
+				c.capeFront(cp.Img, bx+(sz-17)/2, by+5, 17, sz-10)
+			}
+			c.hit(bx, by, sz, sz, 8, "w:cape:"+cp.ID, 0x14ffffff)
+		}
+		if len(e.Capes) == 0 {
+			c.text(px+18+sz+gap, yy+14, "No capes on this account", "inter-400", 10, hexc(0x6f7792, 1), 16, 0)
+		}
+		c.button(px+18, py+ph-128, pw-36, 32, "+ Add another skin", "w:add", false)
+		c.text(px+18, py+ph-88, "Pick a PNG skin file. It walks in when it's added.", "inter-400", 9, hexc(0x6f7792, 1), 14, 0)
+		label := "Wearing"
+		if e.Changed {
+			label = "Wear this skin"
+		}
+		c.button(px+18, py+ph-54, pw-36, 36, label, "w:wear", e.Changed)
+		lay.panelImg = c.img
+		lay.Panel.X, lay.Panel.Y, lay.Panel.W, lay.Panel.H = int(c.px(px)), int(c.px(py)), int(c.px(pw)), int(c.px(ph))
+		lay.Panel.Key = "edit"
+		c.img = ui
+		_ = rects
+	}
+}
+
+// wardrobePreview is the skin (and cape) the wardrobe shows on the live player.
+func wardrobePreview() (skin image.Image, slim bool, key string, cape image.Image, capeKey string) {
+	e := wardrobeEdit(wardrobeCards())
+	if e.Img == nil {
+		return nil, false, "", nil, ""
+	}
+	wMu.Lock()
+	if e.Cape != "none" {
+		cape, capeKey = wCapeImg[e.Cape], e.Cape
+		if cape == nil {
+			capeKey = ""
+		}
+	}
+	wMu.Unlock()
+	return e.Img, e.Variant == "slim", "w:" + e.ID + ":" + e.Variant, cape, capeKey
 }

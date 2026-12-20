@@ -52,10 +52,18 @@ type MenuLayout struct {
 		X, Y, W, H int
 		Frames     int `json:"frames"`
 	} `json:"player"`
-	BaseKey string `json:"baseKey"` // the scene layer only needs fetching when this changes
-	SkinKey string `json:"skinKey"`
-	Slim    bool   `json:"slim"`
-	Anim    struct {
+	BaseKey string  `json:"baseKey"` // the scene layer only needs fetching when this changes
+	Mode    string  `json:"mode"`    // "wardrobe": zoom in, drag to spin, walk-on skin changes
+	Zoom    float64 `json:"zoom"`    // scene zoom around the player (1 = none)
+	Panel   struct {
+		X, Y, W, H int
+		Key        string `json:"key"` // changes when the side panel opens (the game slides it in)
+	} `json:"panel"`
+	CapeKey  string      `json:"capeKey"`
+	panelImg *image.RGBA // drawn separately so the game can animate it
+	SkinKey  string      `json:"skinKey"`
+	Slim     bool        `json:"slim"`
+	Anim     struct {
 		X, Y, W, H int
 		Key        string `json:"key"`
 	} `json:"anim"`
@@ -397,7 +405,10 @@ func RenderMenu(d MenuData, w, h int, bgKey string, needBase bool) (*image.RGBA,
 	lay.Player.X, lay.Player.Y = int(c.px(pcx-pw/2)), int(c.px(pfeet-ph))
 	lay.Player.W, lay.Player.H = int(c.px(pw)), int(c.px(ph))
 	lay.Player.Frames = playerFrames
-	if d.Name != "" && needBase {
+	if d.Tab == "wardrobe" {
+		wardrobePlayer(c, &lay, LW)
+	}
+	if d.Name != "" && needBase && d.Tab != "wardrobe" {
 		tagS := ptall * 0.075
 		tw := c.measure(d.Name, "pixelify-700", tagS, 0)
 		ty := pfeet - ptall*1.16
@@ -462,133 +473,135 @@ func RenderMenu(d MenuData, w, h int, bgKey string, needBase bool) (*image.RGBA,
 	}
 
 	if d.Tab == "play" {
-	// bottom-left stack (built from the bottom up)
-	left, width := 14.0, 290.0
-	y := 720 - 38.0 - 166 - 8 // the continue card sits at the bottom of this column
-	// profile chip
-	y -= 42
-	c.glass(left, y, width, 42, 10, 0.82, 0.07)
-	c.skinFace(d.Skin, left+8, y+6, 30, 6)
-	name := d.Name
-	if name == "" {
-		name = "Player"
-	}
-	c.text(left+46, y+6, name, "inter-600", 12, hexc(0xe9ecf5, 1), 15, 0)
-	sub, subc := "Online", uint32(0x6fd99a)
-	if d.SignedIn {
-		if d.Online == 1 {
-			sub = "1 friend online"
-		} else if d.Online > 1 {
-			sub = itoa(d.Online) + " friends online"
+		// bottom-left stack (built from the bottom up)
+		left, width := 14.0, 290.0
+		y := 720 - 38.0 - 166 - 8 // the continue card sits at the bottom of this column
+		// profile chip
+		y -= 42
+		c.glass(left, y, width, 42, 10, 0.82, 0.07)
+		c.skinFace(d.Skin, left+8, y+6, 30, 6)
+		name := d.Name
+		if name == "" {
+			name = "Player"
 		}
-	}
-	c.text(left+46, y+21, sub, "inter-400", 10, hexc(subc, 1), 14, 0)
-	c.iconAddFriend(left+width-8-28, y+7)
-	c.hit(left+width-8-28, y+7, 28, 28, 6, "social", 0x14ffffff)
-	// hint
-	y -= 6 + 30
-	c.glass(left, y, width, 30, 8, 0.7, 0.06)
-	c.iconChat(left+10, y+9)
-	hx := left + 30
-	hx += c.text(hx, y+7, "Press ", "inter-400", 10, hexc(0x8a92ab, 1), 16, 0)
-	hx += c.text(hx, y+7, "Ctrl+Shift+F", "inter-600", 10, hexc(0xdfe3ee, 1), 16, 0)
-	c.text(hx, y+7, " to open Social", "inter-400", 10, hexc(0x8a92ab, 1), 16, 0)
-	// party
-	if d.Call.InCall {
-		y -= 6 + 72
-		c.glass(left, y, width, 72, 10, 0.82, 0.07)
-		title := d.Call.Title
-		if title == "" {
-			title = "Party"
-		}
-		c.text(left+10, y+9, title+" · "+itoa(len(d.Call.Members)), "inter-600", 11, hexc(0xcfd4e3, 1), 14, 0)
-		vl := "Voice connected"
-		vw := c.measure(vl, "inter-400", 10, 0)
-		c.circle(left+width-10-vw-8, y+16, 3, hexc(0x3fcf6e, 1))
-		c.text(left+width-10-vw, y+9, vl, "inter-400", 10, hexc(0x6fd99a, 1), 14, 0)
-		mx := left + 10
-		for i, m := range d.Call.Members {
-			if i >= 6 {
-				break
+		c.text(left+46, y+6, name, "inter-600", 12, hexc(0xe9ecf5, 1), 15, 0)
+		sub, subc := "Online", uint32(0x6fd99a)
+		if d.SignedIn {
+			if d.Online == 1 {
+				sub = "1 friend online"
+			} else if d.Online > 1 {
+				sub = itoa(d.Online) + " friends online"
 			}
-			if m.Talking {
-				c.box(mx-2, y+34-2, 30, 30, 8, hexc(0x3fcf6e, 1))
-			}
-			c.box(mx, y+34, 26, 26, 6, hexc(0x2a3045, 1))
-			ini := strings.ToUpper(string([]rune(m.Name + "?")[0]))
-			iw := c.measure(ini, "inter-600", 11, 0)
-			c.text(mx+13-iw/2, y+34, ini, "inter-600", 11, hexc(0xdfe3ee, 1), 26, 0)
-			mx += 32
 		}
-		bx := left + width - 10 - 28
-		c.box(bx, y+34, 28, 26, 6, hexc(0xe5484d, 0.18))
-		c.iconHangup(bx+7.5, y+40.5, hexc(0xff8f93, 1))
-		c.hit(bx, y+34, 28, 26, 6, "hangup", 0x22ff8f93)
-		bx -= 34
-		if d.Call.Muted {
+		c.text(left+46, y+21, sub, "inter-400", 10, hexc(subc, 1), 14, 0)
+		c.iconAddFriend(left+width-8-28, y+7)
+		c.hit(left+width-8-28, y+7, 28, 28, 6, "social", 0x14ffffff)
+		// hint
+		y -= 6 + 30
+		c.glass(left, y, width, 30, 8, 0.7, 0.06)
+		c.iconChat(left+10, y+9)
+		hx := left + 30
+		hx += c.text(hx, y+7, "Press ", "inter-400", 10, hexc(0x8a92ab, 1), 16, 0)
+		hx += c.text(hx, y+7, "Ctrl+Shift+F", "inter-600", 10, hexc(0xdfe3ee, 1), 16, 0)
+		c.text(hx, y+7, " to open Social", "inter-400", 10, hexc(0x8a92ab, 1), 16, 0)
+		// party
+		if d.Call.InCall {
+			y -= 6 + 72
+			c.glass(left, y, width, 72, 10, 0.82, 0.07)
+			title := d.Call.Title
+			if title == "" {
+				title = "Party"
+			}
+			c.text(left+10, y+9, title+" · "+itoa(len(d.Call.Members)), "inter-600", 11, hexc(0xcfd4e3, 1), 14, 0)
+			vl := "Voice connected"
+			vw := c.measure(vl, "inter-400", 10, 0)
+			c.circle(left+width-10-vw-8, y+16, 3, hexc(0x3fcf6e, 1))
+			c.text(left+width-10-vw, y+9, vl, "inter-400", 10, hexc(0x6fd99a, 1), 14, 0)
+			mx := left + 10
+			for i, m := range d.Call.Members {
+				if i >= 6 {
+					break
+				}
+				if m.Talking {
+					c.box(mx-2, y+34-2, 30, 30, 8, hexc(0x3fcf6e, 1))
+				}
+				c.box(mx, y+34, 26, 26, 6, hexc(0x2a3045, 1))
+				ini := strings.ToUpper(string([]rune(m.Name + "?")[0]))
+				iw := c.measure(ini, "inter-600", 11, 0)
+				c.text(mx+13-iw/2, y+34, ini, "inter-600", 11, hexc(0xdfe3ee, 1), 26, 0)
+				mx += 32
+			}
+			bx := left + width - 10 - 28
 			c.box(bx, y+34, 28, 26, 6, hexc(0xe5484d, 0.18))
-			c.iconMic(bx+7.5, y+40.5, hexc(0xff8f93, 1), true)
+			c.iconHangup(bx+7.5, y+40.5, hexc(0xff8f93, 1))
+			c.hit(bx, y+34, 28, 26, 6, "hangup", 0x22ff8f93)
+			bx -= 34
+			if d.Call.Muted {
+				c.box(bx, y+34, 28, 26, 6, hexc(0xe5484d, 0.18))
+				c.iconMic(bx+7.5, y+40.5, hexc(0xff8f93, 1), true)
+			} else {
+				c.box(bx, y+34, 28, 26, 6, color.NRGBA{255, 255, 255, 15})
+				c.iconMic(bx+7.5, y+40.5, hexc(0xdfe3ee, 1), false)
+			}
+			c.hit(bx, y+34, 28, 26, 6, "mute", 0x14ffffff)
+		}
+		// friends hosting worlds
+		for i := len(d.Hosts) - 1; i >= 0; i-- {
+			hst := d.Hosts[i]
+			y -= 6 + 44
+			c.glass(left, y, width, 44, 10, 0.82, 0.07)
+			c.box(left+8, y+7, 30, 30, 7, hexc(0x2236cc, 1))
+			ini := strings.ToUpper(string([]rune(hst.Name + "?")[0]))
+			iw := c.measure(ini, "inter-700", 13, 0)
+			c.text(left+23-iw/2, y+7, ini, "inter-700", 13, hexc(0xffffff, 1), 30, 0)
+			c.text(left+46, y+7, clip(c, hst.Name, "inter-600", 12, 150), "inter-600", 12, hexc(0xe9ecf5, 1), 15, 0)
+			where := "Playing"
+			if hst.Version != "" {
+				where += " · " + hst.Version
+			}
+			c.text(left+46, y+22, clip(c, where, "inter-400", 10, 150), "inter-400", 10, hexc(0x8fa5ff, 1), 14, 0)
+			c.box(left+width-8-56, y+9, 56, 26, 6, hexc(0x3a5bff, 1))
+			jw := c.measure("Join", "inter-600", 11, 0)
+			c.text(left+width-8-28-jw/2, y+9, "Join", "inter-600", 11, hexc(0xffffff, 1), 26, 0)
+			c.hit(left+width-8-56, y+9, 56, 26, 6, "join:"+hst.Addr, 0x1effffff)
+		}
+
+		// continue playing card
+		cw, chh := 290.0, 166.0
+		cx, cy := 14.0, 720-38-chh
+		c.glass(cx, cy, cw, chh, 12, 0.82, 0.07)
+		c.text(cx+12, cy+10, "CONTINUE PLAYING", "inter-500", 10, hexc(0x7c849e, 1), 13, 10*0.08)
+		c.box(cx+12, cy+30, 40, 40, 9, hexc(0x2236cc, 1))
+		c.logoMark(cx+22, cy+40, 20, hexc(0xffffff, 1))
+		playAct := "worlds"
+		if d.Server != nil {
+			c.text(cx+62, cy+33, clip(c, d.Server.Name, "inter-600", 13, 210), "inter-600", 13, hexc(0xe9ecf5, 1), 17, 0)
+			c.circle(cx+65, cy+58, 3, hexc(0x3fcf6e, 1))
+			c.text(cx+72, cy+51, clip(c, d.Server.IP, "inter-400", 10, 200), "inter-400", 10, hexc(0x8a92ab, 1), 14, 0)
+			playAct = "join:" + d.Server.IP
+			c.hit(cx+6, cy+26, cw-12, 48, 8, playAct, 0x0dffffff)
 		} else {
-			c.box(bx, y+34, 28, 26, 6, color.NRGBA{255, 255, 255, 15})
-			c.iconMic(bx+7.5, y+40.5, hexc(0xdfe3ee, 1), false)
+			c.text(cx+62, cy+33, "Your worlds", "inter-600", 13, hexc(0xe9ecf5, 1), 17, 0)
+			c.text(cx+62, cy+51, "Add a server in Servers", "inter-400", 10, hexc(0x8a92ab, 1), 14, 0)
 		}
-		c.hit(bx, y+34, 28, 26, 6, "mute", 0x14ffffff)
-	}
-	// friends hosting worlds
-	for i := len(d.Hosts) - 1; i >= 0; i-- {
-		hst := d.Hosts[i]
-		y -= 6 + 44
-		c.glass(left, y, width, 44, 10, 0.82, 0.07)
-		c.box(left+8, y+7, 30, 30, 7, hexc(0x2236cc, 1))
-		ini := strings.ToUpper(string([]rune(hst.Name + "?")[0]))
-		iw := c.measure(ini, "inter-700", 13, 0)
-		c.text(left+23-iw/2, y+7, ini, "inter-700", 13, hexc(0xffffff, 1), 30, 0)
-		c.text(left+46, y+7, clip(c, hst.Name, "inter-600", 12, 150), "inter-600", 12, hexc(0xe9ecf5, 1), 15, 0)
-		where := "Playing"
-		if hst.Version != "" {
-			where += " · " + hst.Version
+		c.box(cx+12, cy+82, cw-24, 40-6, 8, hexc(0x3a5bff, 1))
+		pl := "Play"
+		plw := c.measure(pl, "inter-600", 13, 0)
+		c.iconPlay(cx+cw/2-plw/2-14, cy+82+11, 12)
+		c.text(cx+cw/2-plw/2+4, cy+82, pl, "inter-600", 13, hexc(0xffffff, 1), 34, 0)
+		c.hit(cx+12, cy+82, cw-24, 34, 8, playAct, 0x1effffff)
+		// Worlds / Servers row
+		bw := (cw - 24 - 6) / 2
+		for k, b := range []struct{ l, a string }{{"Worlds", "worlds"}, {"Servers", "tab:servers"}} {
+			bx := cx + 12 + float64(k)*(bw+6)
+			c.box(bx, cy+122, bw, 30, 7, color.NRGBA{255, 255, 255, 13})
+			lw := c.measure(b.l, "inter-500", 11, 0)
+			c.text(bx+bw/2-lw/2, cy+122, b.l, "inter-500", 11, hexc(0xcfd4e3, 1), 30, 0)
+			c.hit(bx, cy+122, bw, 30, 7, b.a, 0x14ffffff)
 		}
-		c.text(left+46, y+22, clip(c, where, "inter-400", 10, 150), "inter-400", 10, hexc(0x8fa5ff, 1), 14, 0)
-		c.box(left+width-8-56, y+9, 56, 26, 6, hexc(0x3a5bff, 1))
-		jw := c.measure("Join", "inter-600", 11, 0)
-		c.text(left+width-8-28-jw/2, y+9, "Join", "inter-600", 11, hexc(0xffffff, 1), 26, 0)
-		c.hit(left+width-8-56, y+9, 56, 26, 6, "join:"+hst.Addr, 0x1effffff)
-	}
 
-	// continue playing card
-	cw, chh := 290.0, 166.0
-	cx, cy := 14.0, 720-38-chh
-	c.glass(cx, cy, cw, chh, 12, 0.82, 0.07)
-	c.text(cx+12, cy+10, "CONTINUE PLAYING", "inter-500", 10, hexc(0x7c849e, 1), 13, 10*0.08)
-	c.box(cx+12, cy+30, 40, 40, 9, hexc(0x2236cc, 1))
-	c.logoMark(cx+22, cy+40, 20, hexc(0xffffff, 1))
-	playAct := "worlds"
-	if d.Server != nil {
-		c.text(cx+62, cy+33, clip(c, d.Server.Name, "inter-600", 13, 210), "inter-600", 13, hexc(0xe9ecf5, 1), 17, 0)
-		c.circle(cx+65, cy+58, 3, hexc(0x3fcf6e, 1))
-		c.text(cx+72, cy+51, clip(c, d.Server.IP, "inter-400", 10, 200), "inter-400", 10, hexc(0x8a92ab, 1), 14, 0)
-		playAct = "join:" + d.Server.IP
-		c.hit(cx+6, cy+26, cw-12, 48, 8, playAct, 0x0dffffff)
-	} else {
-		c.text(cx+62, cy+33, "Your worlds", "inter-600", 13, hexc(0xe9ecf5, 1), 17, 0)
-		c.text(cx+62, cy+51, "Add a server in Servers", "inter-400", 10, hexc(0x8a92ab, 1), 14, 0)
-	}
-	c.box(cx+12, cy+82, cw-24, 40-6, 8, hexc(0x3a5bff, 1))
-	pl := "Play"
-	plw := c.measure(pl, "inter-600", 13, 0)
-	c.iconPlay(cx+cw/2-plw/2-14, cy+82+11, 12)
-	c.text(cx+cw/2-plw/2+4, cy+82, pl, "inter-600", 13, hexc(0xffffff, 1), 34, 0)
-	c.hit(cx+12, cy+82, cw-24, 34, 8, playAct, 0x1effffff)
-	// Worlds / Servers row
-	bw := (cw - 24 - 6) / 2
-	for k, b := range []struct{ l, a string }{{"Worlds", "worlds"}, {"Servers", "tab:servers"}} {
-		bx := cx + 12 + float64(k)*(bw+6)
-		c.box(bx, cy+122, bw, 30, 7, color.NRGBA{255, 255, 255, 13})
-		lw := c.measure(b.l, "inter-500", 11, 0)
-		c.text(bx+bw/2-lw/2, cy+122, b.l, "inter-500", 11, hexc(0xcfd4e3, 1), 30, 0)
-		c.hit(bx, cy+122, bw, 30, 7, b.a, 0x14ffffff)
-	}
-
+	} else if d.Tab == "wardrobe" {
+		c.wardrobeScene(d, LW, &lay)
 	} else {
 		c.tabPage(d, LW)
 	}

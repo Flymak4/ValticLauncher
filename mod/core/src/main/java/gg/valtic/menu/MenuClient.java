@@ -26,8 +26,16 @@ public final class MenuClient {
         public int ax, ay, aw, ah;
         public Rect[] rects = new Rect[0];
         public int px, py, pw, ph, frames = 1;
-        public byte[] base, ui;
+        public byte[] base, ui, panel;
+        public String mode = "", panelKey = "", capeKey = "";
+        public double zoom = 1;
+        public int qx, qy, qw, qh;   // side panel spot
     }
+
+    /** The cape shown in the wardrobe, ARGB (null = none). */
+    public static volatile int[] cape;
+    public static volatile int capeW, capeH;
+    public static volatile String capeKey = "";
 
     /** The player's skin, ARGB. */
     public static volatile int[] skin;
@@ -116,6 +124,15 @@ public final class MenuClient {
         f.slim = o.has("slim") && o.get("slim").getAsBoolean();
         if (o.has("baseKey")) f.baseKey = o.get("baseKey").getAsString();
         if (o.has("skinKey")) f.skinKey = o.get("skinKey").getAsString();
+        if (o.has("mode")) f.mode = o.get("mode").getAsString();
+        if (o.has("zoom")) f.zoom = Math.max(1, o.get("zoom").getAsDouble());
+        if (o.has("capeKey")) f.capeKey = o.get("capeKey").getAsString();
+        JsonObject pn = o.has("panel") ? o.getAsJsonObject("panel") : null;
+        if (pn != null) {
+            f.qx = pn.get("X").getAsInt(); f.qy = pn.get("Y").getAsInt();
+            f.qw = pn.get("W").getAsInt(); f.qh = pn.get("H").getAsInt();
+            f.panelKey = pn.has("key") ? pn.get("key").getAsString() : "";
+        }
         JsonObject an = o.has("anim") ? o.getAsJsonObject("anim") : null;
         if (an != null) {
             f.ax = an.get("X").getAsInt(); f.ay = an.get("Y").getAsInt();
@@ -146,8 +163,10 @@ public final class MenuClient {
         else f.base = bytes(pre + "/frame.png" + q + "&layer=base");
         f.ui = bytes(pre + "/frame.png" + q + "&layer=ui");
         if (f.base == null || f.ui == null) return null;
+        if (f.qw > 0 && !f.panelKey.isEmpty()) f.panel = bytes(pre + "/frame.png" + q + "&layer=panel");
         if (!pre.equals("/menu")) return f;
         if (!f.skinKey.equals(skinKey)) loadSkin(f.skinKey);
+        if (!f.capeKey.equals(capeKey)) loadCape(f.capeKey);
         if (f.aw > 0 && !f.animKey.isEmpty() && !f.animKey.equals(animKey)) loadAnim(f.animKey);
         return f;
     }
@@ -161,6 +180,18 @@ public final class MenuClient {
         int[] px = new int[w * h];
         for (int i = 0; i < px.length; i++) px[i] = bb.getInt();   // A R G B
         skinW = w; skinH = h; skin = px; skinKey = key;
+    }
+
+    private static void loadCape(String key) throws Exception {
+        if (key.isEmpty()) { cape = null; capeKey = ""; return; }
+        byte[] b = bytes("/menu/cape.raw");
+        if (b == null || b.length < 8) { cape = null; capeKey = key; return; }
+        java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(b);
+        int w = bb.getInt(), h = bb.getInt();
+        if (w <= 0 || h <= 0 || b.length < 8 + w * h * 4) return;
+        int[] px = new int[w * h];
+        for (int i = 0; i < px.length; i++) px[i] = bb.getInt();
+        capeW = w; capeH = h; cape = px; capeKey = key;
     }
 
     private static void loadAnim(String key) throws Exception {

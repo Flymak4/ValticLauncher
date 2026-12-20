@@ -182,6 +182,9 @@ func menuFrame(w, h int, layer string) ([]byte, MenuLayout) {
 	mmu.Lock()
 	_, bgKey := menuBackground()
 	baseKey := key + "|" + bgKey + "|" + mName
+	if mTab == "wardrobe" {
+		baseKey += "|w" // no name tag over the scene
+	}
 	if layer == "base" {
 		if b, ok := mBase[baseKey]; ok {
 			l, hasL := mLayouts[key]
@@ -190,7 +193,7 @@ func menuFrame(w, h int, layer string) ([]byte, MenuLayout) {
 				return b, l
 			}
 		}
-	} else if b, ok := mCache[key+"|ui"]; ok {
+	} else if b, ok := mCache[key+"|"+layer]; ok {
 		l := mLayouts[key]
 		mmu.Unlock()
 		return b, l
@@ -214,9 +217,20 @@ func menuFrame(w, h int, layer string) ([]byte, MenuLayout) {
 		lay.Anim.H = int(float64(ah.H) * sy)
 		lay.Anim.Key = strconv.FormatInt(fileStamp(menuAnimPath()), 10)
 	}
+	var pp []byte
+	if lay.Mode == "wardrobe" {
+		if _, slim, k, _, ck := wardrobePreview(); k != "" {
+			lay.SkinKey, lay.Slim, lay.CapeKey = k, slim, ck
+		}
+		if lay.panelImg != nil {
+			pp = EncodeMenuPNG(lay.panelImg)
+		}
+	}
 	mmu.Lock()
-	lay.SkinKey = strconv.Itoa(mSkinRev)
-	lay.Slim = mSlim
+	if lay.SkinKey == "" {
+		lay.SkinKey = strconv.Itoa(mSkinRev)
+		lay.Slim = mSlim
+	}
 	pu := EncodeMenuPNG(ui)
 	var pb []byte
 	if base != nil {
@@ -227,11 +241,15 @@ func menuFrame(w, h int, layer string) ([]byte, MenuLayout) {
 	}
 	if mRev == rev {
 		mCache[key+"|ui"] = pu
+		mCache[key+"|panel"] = pp
 		mLayouts[key] = lay
 	}
 	mmu.Unlock()
 	if layer == "ui" {
 		return pu, lay
+	}
+	if layer == "panel" {
+		return pp, lay
 	}
 	return pb, lay
 }
@@ -263,10 +281,23 @@ func registerMenuRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.Han
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(b)
 	}))
+	mux.HandleFunc("/menu/cape.raw", auth(func(w http.ResponseWriter, r *http.Request) {
+		_, _, _, cape, _ := wardrobePreview()
+		if cape == nil {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(rawARGB(cape))
+	}))
 	mux.HandleFunc("/menu/skin.raw", auth(func(w http.ResponseWriter, r *http.Request) {
 		mmu.Lock()
-		skin := mSkin
+		skin, tab := mSkin, mTab
 		mmu.Unlock()
+		if tab == "wardrobe" {
+			if p, _, k, _, _ := wardrobePreview(); k != "" {
+				skin = p
+			}
+		}
 		if skin == nil {
 			http.NotFound(w, r)
 			return
@@ -449,6 +480,21 @@ func withDefault(list []SavedServer) []SavedServer {
 	for _, s := range list {
 		if !strings.EqualFold(strings.TrimSpace(s.IP), DefaultServer.IP) {
 			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// rawARGB is width, height (big-endian int32) then A R G B bytes per pixel.
+func rawARGB(img image.Image) []byte {
+	b := img.Bounds()
+	out := make([]byte, 8, 8+b.Dx()*b.Dy()*4)
+	binary.BigEndian.PutUint32(out[0:], uint32(b.Dx()))
+	binary.BigEndian.PutUint32(out[4:], uint32(b.Dy()))
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+			out = append(out, c.A, c.R, c.G, c.B)
 		}
 	}
 	return out
