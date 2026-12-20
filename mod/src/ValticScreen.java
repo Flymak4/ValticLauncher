@@ -289,6 +289,8 @@ public class ValticScreen extends Screen {
 
     /** What you're typing in the friends screen. Kept here and drawn by the game, so it's instant. */
     private final StringBuilder draft = new StringBuilder();
+    /** True after the message box is clicked: only then do keys type into it. */
+    private boolean typing;
 
     /** Typing in the friends screen: letters and Backspace edit the draft, Enter sends it. */
     private void pollTyping() {
@@ -301,6 +303,7 @@ public class ValticScreen extends Screen {
         boolean back = rep(1000, keyDown(K_BACK), now);
         boolean enter = rep(1001, keyDown(K_ENTER) || keyDown(K_PAD_ENTER), now);
         if (!keysReady) { keysReady = true; return; }   // ignore keys already held when it opened
+        if (!typing) return;
         if (typed.length() > 0 && draft.length() < 300) draft.append(typed);
         if (back && draft.length() > 0) draft.setLength(draft.length() - 1);
         if (enter && draft.toString().trim().length() > 0) {
@@ -319,10 +322,19 @@ public class ValticScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         int x = (int) Math.round(f.ix / s), w = (int) Math.round(f.iw / s);
         int y = (int) Math.round((f.iy + f.ih / 2.0) / s) - 4;
+        int bx0 = x - 9, by0 = (int) Math.round(f.iy / s), bx1 = x + w + 9, by1 = (int) Math.round((f.iy + f.ih) / s);
+        if (typing) { // bright outline so it's obvious the box is active
+            int c = 0xFF4F8CFF;
+            g.fill(bx0, by0, bx1, by0 + 1, c);
+            g.fill(bx0, by1 - 1, bx1, by1, c);
+            g.fill(bx0, by0, bx0 + 1, by1, c);
+            g.fill(bx1 - 1, by0, bx1, by1, c);
+            g.fill(bx0 + 1, by0 + 1, bx1 - 1, by1 - 1, 0x224F8CFF);
+        }
         String t = draft.toString();
         int col = 0xFFF1F3FA;
-        if (t.isEmpty()) {
-            t = "Type a message, Enter to send";
+        if (t.isEmpty() && !typing) {
+            t = "Click here to type a message";
             col = 0xFF6F7792;
         } else {
             if ((System.currentTimeMillis() / 500) % 2 == 0) t += "_";
@@ -663,6 +675,12 @@ public class ValticScreen extends Screen {
 
     private boolean click(double x, double y) {
         double s = scale();
+        if (social && shown != null && shown.iw > 0) {
+            double px = x * s, py = y * s;
+            boolean in = px >= shown.ix - 12 && px <= shown.ix + shown.iw + 12 && py >= shown.iy && py <= shown.iy + shown.ih;
+            typing = in;
+            if (in) return true;
+        }
         MenuClient.Rect r = MenuClient.hit(shown, x * s, y * s);
         if (r == null) return false;
         Minecraft mc = Minecraft.getInstance();

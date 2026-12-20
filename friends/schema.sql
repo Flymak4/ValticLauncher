@@ -110,3 +110,14 @@ grant select, insert on public.messages to authenticated;
 do $$ begin
   alter publication supabase_realtime add table public.messages, public.friendships, public.profiles, public.group_members;
 exception when others then null; end $$;
+
+-- ValticBot can only be messaged by Flymak
+alter table public.profiles add column if not exists version text default '';
+create or replace function public.can_message(s uuid, r uuid) returns boolean language sql stable security definer set search_path=public as $$
+  select r <> '00000000-0000-0000-0000-00000000b075'::uuid
+      or s = '7167002b-3602-4a1d-8d2a-fdd81ee4d151'::uuid $$;
+drop policy if exists m_ins on public.messages;
+create policy m_ins on public.messages for insert to authenticated with check (
+  sender = auth.uid() and (
+    (recipient is not null and public.is_friend(auth.uid(), recipient) and public.can_message(auth.uid(), recipient)) or
+    (group_id is not null and public.is_member(group_id, auth.uid()))));
