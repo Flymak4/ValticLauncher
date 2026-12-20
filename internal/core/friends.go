@@ -1,8 +1,11 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -240,7 +243,7 @@ func RemoveFriend(id string) error {
 
 var (
 	readMu   sync.Mutex
-	lastRead = map[string]int64{} // friend id -> newest message id seen
+	lastRead = loadRead() // friend id (or "g:"+group id) -> newest message id seen
 )
 
 func unreadCounts(me string) map[string]int {
@@ -279,6 +282,7 @@ func GetMessages(friend string, after int64) ([]Message, error) {
 		readMu.Lock()
 		if id := ms[len(ms)-1].ID; id > lastRead[friend] {
 			lastRead[friend] = id
+			saveRead()
 		}
 		readMu.Unlock()
 	}
@@ -517,6 +521,7 @@ func GroupMessages(gid string, after int64) ([]Message, error) {
 		readMu.Lock()
 		if id := ms[len(ms)-1].ID; id > lastRead["g:"+gid] {
 			lastRead["g:"+gid] = id
+			saveRead()
 		}
 		readMu.Unlock()
 	}
@@ -590,4 +595,22 @@ func MyID() string {
 		return ""
 	}
 	return fs.UserID
+}
+
+// Read markers are saved so opened chats stay read after a restart.
+func readPath() string { return filepath.Join(DataDir(), "read.json") }
+
+func loadRead() map[string]int64 {
+	m := map[string]int64{}
+	if b, err := os.ReadFile(readPath()); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+// saveRead is called with readMu held.
+func saveRead() {
+	b, _ := json.Marshal(lastRead)
+	_ = os.MkdirAll(DataDir(), 0o755)
+	_ = os.WriteFile(readPath(), b, 0o644)
 }
