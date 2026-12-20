@@ -57,8 +57,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.8.0'
+          # keep downloaded libraries between builds on this branch, so Maven Central
+          # isn't asked for everything again (it rate-limits with 429)
+          cache-read-only: false
       - name: Build
-        run: python3 mod/tools/build_target.py ${{ matrix.loader }} ${{ matrix.mc }}
+        # Maven Central sometimes answers 429 (too many requests): wait and try again
+        run: |
+          for i in 1 2 3 4 5 6; do
+            python3 mod/tools/build_target.py ${{ matrix.loader }} ${{ matrix.mc }} && exit 0
+            echo "build failed, retrying"; sleep $((i*60 + RANDOM % 60))
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: menu-${{ matrix.loader }}-${{ matrix.mc }}
