@@ -162,6 +162,7 @@ func EnsureBoost(ctx context.Context, dir, mc, loader string, emit Emit) {
 		})
 	}
 	dedupeBoost(dir, idx)
+	fixBoostDeps(dir, idx, loader, string(lj), mc)
 	b, _ := json.Marshal(idx)
 	_ = os.WriteFile(idxPath, b, 0o644)
 }
@@ -256,9 +257,8 @@ func jarModIDs(p string) []string {
 		b, _ := io.ReadAll(io.LimitReader(rc, 1<<20))
 		rc.Close()
 		if strings.HasSuffix(f.Name, ".toml") {
-			for _, m := range tomlModID.FindAllSubmatch(b, -1) {
-				ids = append(ids, string(m[1]))
-			}
+			own, _ := tomlMods(string(b))
+			ids = append(ids, own...)
 			continue
 		}
 		var j struct {
@@ -318,4 +318,156 @@ func boostFiles(dir string) map[string]bool {
 		}
 	}
 	return out
+}
+
+// tomlMods splits a (neo)forge mods.toml into the mod ids it declares and the mod ids
+// it needs (required / mandatory dependencies).
+func tomlMods(t string) (own, need []string) {
+	for _, blk := range strings.Split(t, "[[")[1:] {
+		head := strings.TrimSpace(strings.SplitN(blk, "]]", 2)[0])
+		m := tomlModID.FindStringSubmatch(blk)
+		if m == nil {
+			continue
+		}
+		if head == "mods" {
+			own = append(own, m[1])
+		} else if strings.HasPrefix(head, "dependencies") {
+			req := strings.Contains(blk, `"required"`) || strings.Contains(blk, "mandatory=true") || strings.Contains(blk, "mandatory = true")
+			if req {
+				need = append(need, m[1])
+			}
+		}
+	}
+	return
+}
+
+var builtinIDs = map[string]bool{"minecraft": true, "java": true, "neoforge": true, "forge": true,
+	"fabricloader": true, "fabric-loader": true, "quilt_loader": true, "java_version": true}
+
+// jarNeeds lists the mod ids a jar says it can't run without.
+func jarNeeds(p string) []string {
+	z, err := zip.OpenReader(p)
+	if err != nil {
+		return nil
+	}
+	defer z.Close()
+	var need []string
+	for _, f := range z.File {
+		if f.Name != "fabric.mod.json" && f.Name != "META-INF/neoforge.mods.toml" && f.Name != "META-INF/mods.toml" {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(rc, 1<<20))
+		rc.Close()
+		if strings.HasSuffix(f.Name, ".toml") {
+			_, n := tomlMods(string(b))
+			need = append(need, n...)
+			continue
+		}
+		var j struct {
+			Depends map[string]any `json:"depends"`
+		}
+		if json.Unmarshal(b, &j) == nil {
+			for k := range j.Depends {
+				need = append(need, k)
+			}
+		}
+	}
+	return need
+}
+
+// fixBoostDeps makes sure every boost mod has the mods it needs. Anything missing is
+// looked up on Modrinth; if it still can't be found the boost mod is switched off,
+// so a missing library can never stop the game from starting.
+func fixBoostDeps(dir string, idx map[string]string, loader, lj, mc string) {
+	for round := 0; round < 3; round++ {
+		have := map[string]bool{}
+		es, _ := os.ReadDir(dir)
+		for _, e := range es {
+			if strings.HasSuffix(e.Name(), ".jar") {
+				for _, id := range jarModIDs(filepath.Join(dir, e.Name())) {
+					have[id] = true
+				}
+			}
+		}
+		if loader == "fabric" || loader == "quilt" {
+			if have["fabric-api"] {
+				have["fabric"] = true
+			}
+		}
+		changed := false
+		for p, f := range idx {
+			if f == "" {
+				continue
+			}
+			fp := filepath.Join(dir, f)
+			if _, err := os.Stat(fp); err != nil {
+				continue
+			}
+			for _, need := range jarNeeds(fp) {
+				if builtinIDs[need] || have[need] || strings.HasPrefix(need, "fabric-") && have["fabric-api"] {
+					continue
+				}
+				if name := fetchByID(dir, need, lj, mc); name != "" {
+					idx["dep:"+need] = name
+					have[need] = true
+					changed = true
+					continue
+				}
+				_ = os.Remove(fp) // can't satisfy it: leave this mod out
+				idx[p] = ""
+				changed = true
+				break
+			}
+		}
+		if !changed {
+			return
+		}
+	}
+}
+
+// fetchByID finds a mod on Modrinth from its in-jar id (resourcefulconfig → resourceful-config …).
+func fetchByID(dir, id, lj, mc string) string {
+	cands := []string{id, strings.ReplaceAll(id, "_", "-")}
+	if id == "resourcefulconfig" {
+		cands = append([]string{"resourceful-config"}, cands...)
+	}
+	var hits struct {
+		Hits []struct {
+			Slug string `json:"slug"`
+		} `json:"hits"`
+	}
+	if getJSON("https://api.modrinth.com/v2/search?limit=3&query="+url.QueryEscape(id), &hits) == nil {
+		for _, h := range hits.Hits {
+			cands = append(cands, h.Slug)
+		}
+	}
+	for _, c := range cands {
+		u := fmt.Sprintf("https://api.modrinth.com/v2/project/%s/version?loaders=%s&game_versions=%s",
+			c, url.QueryEscape(lj), url.QueryEscape(`["`+mc+`"]`))
+		var vs []modVersion
+		if getJSON(u, &vs) != nil || len(vs) == 0 || len(vs[0].Files) == 0 {
+			continue
+		}
+		f := vs[0].Files[0]
+		for _, x := range vs[0].Files {
+			if x.Primary {
+				f = x
+			}
+		}
+		name := filepath.Base(f.Filename)
+		if download(f.URL, filepath.Join(dir, name), f.Hashes.Sha1) != nil {
+			continue
+		}
+		for _, got := range jarModIDs(filepath.Join(dir, name)) {
+			if got == id {
+				return name
+			}
+		}
+		_ = os.Remove(filepath.Join(dir, name)) // wrong mod
+	}
+	return ""
 }
