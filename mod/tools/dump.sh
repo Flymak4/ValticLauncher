@@ -6,7 +6,7 @@ OUT=${1:-out}; mkdir -p "$OUT"; cd "$OUT"
 W=$(mktemp -d)
 curl -fsSL https://piston-meta.mojang.com/mc/game/version_manifest_v2.json -o "$W/manifest.json"
 
-CLASSES="TextureProvider TextureHandle RenderSystem GpuDevice GpuTexture GpuTextureView GpuSampler SamplerCache TextureFormat AddressMode FilterMode CommandEncoder PanoramaRenderer Panorama CubeMap MouseButtonInfo GuiGraphics GuiGraphicsExtractor GuiPipeline Screen TitleScreen Minecraft Window NativeImage DynamicTexture AbstractTexture TextureManager ResourceLocation Identifier SelectWorldScreen JoinMultiplayerScreen OptionsScreen ConnectScreen ServerAddress ServerData ServerList RenderPipelines MouseButtonEvent SimpleSoundInstance Component"
+CLASSES="GpuFormat Gui TextureProvider TextureHandle RenderSystem GpuDevice GpuTexture GpuTextureView GpuSampler SamplerCache TextureFormat AddressMode FilterMode CommandEncoder PanoramaRenderer Panorama CubeMap MouseButtonInfo GuiGraphics GuiGraphicsExtractor GuiPipeline Screen TitleScreen Minecraft Window NativeImage DynamicTexture AbstractTexture TextureManager ResourceLocation Identifier SelectWorldScreen JoinMultiplayerScreen OptionsScreen ConnectScreen ServerAddress ServerData ServerList RenderPipelines MouseButtonEvent SimpleSoundInstance Component"
 GREPS="UI_BUTTON_CLICK guiTextured GUI_TEXTURED"
 
 # pick release ids
@@ -60,6 +60,8 @@ EOF
         javap -protected -cp "$W/client.jar" "$CN" >> "$F" 2>&1
       done
     done
+    echo "== private screen members of Minecraft" >> "$F"
+    javap -p -cp "$W/client.jar" net.minecraft.client.Minecraft | grep -i "screen" >> "$F"
     echo "== greps" >> "$F"
     for G in $GREPS; do
       for P in net/minecraft/sounds/SoundEvents.class; do javap -public -cp "$W/client.jar" "${P%.class}" 2>/dev/null | grep "$G" >> "$F"; done
