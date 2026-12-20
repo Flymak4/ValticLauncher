@@ -6,7 +6,7 @@ OUT=${1:-out}; mkdir -p "$OUT"; cd "$OUT"
 W=$(mktemp -d)
 curl -fsSL https://piston-meta.mojang.com/mc/game/version_manifest_v2.json -o "$W/manifest.json"
 
-CLASSES="GuiGraphics GuiGraphicsExtractor GuiPipeline Screen TitleScreen Minecraft Window NativeImage DynamicTexture AbstractTexture TextureManager ResourceLocation Identifier SelectWorldScreen JoinMultiplayerScreen OptionsScreen ConnectScreen ServerAddress ServerData ServerList RenderPipelines MouseButtonEvent SimpleSoundInstance Component"
+CLASSES="TextureProvider TextureHandle RenderSystem GpuDevice GpuTexture GpuTextureView GpuSampler SamplerCache TextureFormat AddressMode FilterMode CommandEncoder PanoramaRenderer Panorama CubeMap MouseButtonInfo GuiGraphics GuiGraphicsExtractor GuiPipeline Screen TitleScreen Minecraft Window NativeImage DynamicTexture AbstractTexture TextureManager ResourceLocation Identifier SelectWorldScreen JoinMultiplayerScreen OptionsScreen ConnectScreen ServerAddress ServerData ServerList RenderPipelines MouseButtonEvent SimpleSoundInstance Component"
 GREPS="UI_BUTTON_CLICK guiTextured GUI_TEXTURED"
 
 # pick release ids
@@ -43,6 +43,7 @@ EOF
     curl -fsSL "$MAP" -o "$W/map.txt"
     for C in $CLASSES; do
       awk -v c="$C" '
+        /^#/ { next }
         /^[^ ]/ { p = 0; split($1, a, "."); if (a[length(a)] == c) p = 1 }
         p { print }' "$W/map.txt" | grep -v '^    [0-9]*:[0-9]*:void lambda\|lambda\$' >> "$F"
     done
@@ -51,12 +52,12 @@ EOF
     curl -fsSL "$(awk '/^CLIENT/{print $2}' "$F")" -o "$W/client.jar"
     unzip -Z1 "$W/client.jar" | grep '^net/minecraft\|^com/mojang' | grep -v '\$' > "$W/list.txt"
     echo "== CLASSLIST (filtered)" >> "$F"
-    grep -iE 'GuiGraphics|Pipeline|ConnectScreen|OptionsScreen|Identifier|TitleScreen|DynamicTexture|MouseButton|ServerData|ServerList|ServerAddress|SoundInstance' "$W/list.txt" | head -120 >> "$F"
+    grep -iE 'client/renderer/texture/|renderpearl/api/textures/|renderpearl/api/device/|Panorama|CubeMap|ConnectScreen|MouseButton|systems/RenderSystem' "$W/list.txt" | head -200 >> "$F"
     for C in $CLASSES; do
       for P in $(grep -E "/$C\.class$" "$W/list.txt"); do
         CN=${P%.class}; CN=${CN//\//.}
         echo "== javap $CN" >> "$F"
-        javap -public -cp "$W/client.jar" "$CN" >> "$F" 2>&1
+        javap -protected -cp "$W/client.jar" "$CN" >> "$F" 2>&1
       done
     done
     echo "== greps" >> "$F"
