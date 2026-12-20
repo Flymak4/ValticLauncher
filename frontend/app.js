@@ -295,23 +295,57 @@ $('#newInst').onclick = () => {
 };
 async function loadInstances() { try { st.instances = await go().ListInstances() || []; } catch (e) { st.instances = []; } renderInstances(); renderShelf(); }
 
-// ---------- Mods: only for modded instances, only compatible results ----------
-function renderModsPage() {
-  const modded = st.instances.filter(i => i.loader !== 'vanilla');
-  const pick = $('#instPick'); pick.innerHTML = '';
-  if (!modded.length) { $('#modHint').textContent = 'Mods go into an instance. Make a Fabric, Quilt, Forge or NeoForge instance on the Home page first.'; $('#mgrid').innerHTML = ''; return; }
-  if (!st.modInst || !modded.some(i => i.id === st.modInst.id)) st.modInst = (st.target && st.target.kind === 'instance' && st.target.inst.loader !== 'vanilla') ? st.target.inst : modded[0];
-  modded.forEach(in_ => { const b = document.createElement('button'); b.className = 'pickchip' + (in_.id === st.modInst.id ? ' on' : ''); b.innerHTML = `${iconTile(in_, 'mini')}${esc(in_.name)}`; b.onclick = () => { st.modInst = in_; renderModsPage(); }; pick.append(b); });
-  $('#modHint').textContent = `Showing mods that work with ${LOADERS[st.modInst.loader]} on Minecraft ${st.modInst.mc}. Downloads go straight into ${st.modInst.name}'s mods folder.`;
-  searchMods();
+// ---------- Browse: mods, shader packs, data packs ----------
+const KINDS = { mod: 'mods', shader: 'shader packs', datapack: 'data packs' };
+st.browse = { kind: 'mod', target: '', world: '' };
+function browseTargets() {
+  const list = st.instances.map(in_ => ({ id: 'i:' + in_.id, name: in_.name, sub: `${LOADERS[in_.loader]} · ${in_.mc}`, loader: in_.loader, mc: in_.mc, inst: in_ }));
+  const t = st.target;
+  if (t && t.kind === 'version') list.unshift({ id: 'v:' + t.version, name: t.version, sub: 'Default · Fabric', loader: 'fabric', mc: t.version, version: true });
+  return list;
 }
+function renderModsPage() {
+  const b = st.browse, targets = browseTargets(), pick = $('#instPick');
+  $$('#kinds button').forEach(x => x.classList.toggle('on', x.dataset.k === b.kind));
+  pick.innerHTML = '';
+  if (!targets.length) { $('#modHint').textContent = 'Pick a version on Home or make an instance first.'; $('#mgrid').innerHTML = ''; $('#worldPick').hidden = true; return; }
+  const cur = st.target && (st.target.kind === 'version' ? 'v:' + st.target.version : 'i:' + st.target.inst.id);
+  if (!targets.some(x => x.id === b.target)) b.target = targets.some(x => x.id === cur) ? cur : targets[0].id;
+  targets.forEach(x => {
+    const el = document.createElement('button'); el.className = 'pickchip' + (x.id === b.target ? ' on' : '');
+    el.innerHTML = `${x.inst ? iconTile(x.inst, 'mini') : `<span class="mini" style="background:#2236cc"><img src="${Blocks.cube('grass')}" alt=""></span>`}<span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span>`;
+    el.onclick = () => { b.target = x.id; b.world = ''; renderModsPage(); };
+    pick.append(el);
+  });
+  const t = targets.find(x => x.id === b.target);
+  const wp = $('#worldPick');
+  if (b.kind === 'datapack') {
+    const worlds = []; wp.hidden = false; wp.innerHTML = '<span class="wlabel">World</span>';
+    go().ListWorlds(b.target).then(ws => {
+      ws = ws || [];
+      if (!ws.length) { wp.innerHTML = '<span class="wlabel">No worlds yet: play this once and make a world, then come back.</span>'; return; }
+      if (!ws.includes(b.world)) b.world = ws[0];
+      ws.forEach(w => { const c = document.createElement('button'); c.className = 'wchip' + (w === b.world ? ' on' : ''); c.textContent = w; c.onclick = () => { b.world = w; renderModsPage(); }; wp.append(c); });
+      searchMods();
+    });
+  } else wp.hidden = true;
+  const where = t.version ? `Minecraft ${t.mc} (launches with Fabric once it has mods)` : t.name;
+  $('#modHint').textContent = b.kind === 'mod' ? `${LOADERS[t.loader]} mods for ${t.mc}, straight into ${where}.`
+    : b.kind === 'shader' ? `Shader packs for ${t.mc}. The shader mod (Iris or Oculus) is added for you.`
+    : `Data packs for ${t.mc}. They go into the world you pick.`;
+  if (b.kind !== 'datapack') searchMods();
+}
+$$('#kinds button').forEach(x => x.onclick = () => { st.browse.kind = x.dataset.k; renderModsPage(); });
 let mt; $('#mq').oninput = () => { clearTimeout(mt); mt = setTimeout(searchMods, 350); };
 async function searchMods() {
-  const in_ = st.modInst; if (!in_) return;
+  const b = st.browse; if (!b.target) return;
+  if (b.kind === 'datapack' && !b.world) { $('#mgrid').innerHTML = ''; return; }
   const grid = $('#mgrid'); grid.innerHTML = '<p class="hint">Searching Modrinth…</p>';
-  let have = []; try { have = await go().InstalledMods(in_.id) || []; } catch (e) {}
+  const key = b.kind + b.target + b.world + $('#mq').value; searchMods.key = key;
+  let have = []; try { have = await go().InstalledContent(b.kind, b.target, b.world) || []; } catch (e) {}
   try {
-    const hits = await go().SearchModsFor($('#mq').value, in_.mc, in_.loader);
+    const hits = await go().SearchContent($('#mq').value, b.kind, b.target);
+    if (searchMods.key !== key) return;
     grid.innerHTML = '';
     (hits || []).forEach(h => {
       const d = document.createElement('div'); d.className = 'mod';
@@ -321,13 +355,21 @@ async function searchMods() {
       const btn = d.querySelector('.dl');
       btn.onclick = async () => {
         btn.disabled = true; btn.textContent = 'Downloading…';
-        try { const files = await go().InstallModTo(h.ID, in_.id); btn.classList.add('done'); btn.textContent = 'Installed'; toast(files.length > 1 ? `${h.Title} + ${files.length - 1} required mod${files.length > 2 ? 's' : ''} added` : `${h.Title} added to ${in_.name}`); }
-        catch (e) { btn.disabled = false; btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download'; toast(String(e)); }
+        try {
+          const files = await go().InstallContent(h.ID, b.kind, b.target, b.world) || [];
+          btn.classList.add('done'); btn.textContent = 'Installed';
+          let msg = files.length > 1 && b.kind === 'mod' ? `${h.Title} + ${files.length - 1} required mod${files.length > 2 ? 's' : ''} added` : `${h.Title} added`;
+          if (b.target.startsWith('v:') && b.kind !== 'datapack' && st.loader !== 'fabric') {
+            st.loader = 'fabric'; store('loader', 'fabric'); $$('#loader button').forEach(x => x.classList.toggle('on', x.dataset.l === 'fabric')); refreshHero();
+            msg += ' · switched to Fabric so it loads';
+          }
+          toast(msg);
+        } catch (e) { btn.disabled = false; btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download'; toast(String(e)); }
       };
       grid.append(d);
     });
-    if (!hits || !hits.length) grid.innerHTML = `<p class="hint">No ${LOADERS[in_.loader]} mods for ${esc(in_.mc)} match that.</p>`;
-  } catch (e) { grid.innerHTML = `<p class="hint">${esc(String(e).includes('vanilla') ? e : "Couldn't reach Modrinth.")}</p>`; }
+    if (!hits || !hits.length) grid.innerHTML = `<p class="hint">No ${KINDS[b.kind]} match that.</p>`;
+  } catch (e) { grid.innerHTML = `<p class="hint">${esc(/vanilla|pick|need/.test(String(e)) ? String(e).replace(/^Error:\s*/, '') : "Couldn't reach Modrinth.")}</p>`; }
 }
 
 // ---------- account ----------

@@ -17,7 +17,7 @@
   <nav id="tabs">
     <button data-tab="home" class="on">Home</button>
     <button data-tab="versions">Versions</button>
-    <button data-tab="mods">Mods</button>
+    <button data-tab="mods">Browse</button>
     <button data-tab="wardrobe">Wardrobe</button>
   </nav>
   <div class="tr">
@@ -68,10 +68,12 @@
   </section>
 
   <section id="mods" class="page">
-    <div class="pagehead"><h2>Mods</h2>
-      <div class="instpick" id="instPick"></div>
-      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="mq" placeholder="Search compatible mods"></div>
+    <div class="pagehead"><h2>Browse</h2>
+      <div class="kinds" id="kinds"><button data-k="mod" class="on">Mods</button><button data-k="shader">Shaderpacks</button><button data-k="datapack">Datapacks</button></div>
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="mq" placeholder="Search Modrinth"></div>
     </div>
+    <div class="instpick" id="instPick"></div>
+    <div class="worldpick" id="worldPick" hidden></div>
     <p class="hint modhint" id="modHint"></p>
     <div id="mgrid" class="mods scroll"></div>
   </section>

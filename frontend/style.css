@@ -371,3 +371,16 @@ body.overlay .frtop button{--wails-draggable:no-drag}
 body.overlay #callBar.on{left:8px;right:8px;bottom:8px;width:auto}
 body.overlay.incall #friends{bottom:170px}
 body.overlay #ringBox.on{left:8px;right:8px;width:auto;top:8px;bottom:auto}
+/* ---- Browse ---- */
+.kinds{display:flex;gap:4px;padding:3px;background:rgba(255,255,255,.05);border-radius:10px}
+.kinds button{height:32px;padding:0 14px;border-radius:8px;color:var(--dim);font-weight:600;font-size:13px}
+.kinds button.on{background:var(--blue);color:#fff}
+#mods .instpick{margin:0 0 10px}
+.pickchip span b{display:block;font-size:13px;color:inherit;font-weight:600;line-height:1.2}
+.pickchip span small{display:block;font-size:11px;color:var(--faint);line-height:1.2}
+.pickchip{height:44px}
+.worldpick{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.worldpick[hidden]{display:none}
+.wlabel{font-size:12px;color:var(--faint);margin-right:4px}
+.wchip{height:30px;padding:0 12px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--dim);font-size:12px}
+.wchip.on{border-color:var(--blue2);color:#fff;background:rgba(58,91,255,.14)}
