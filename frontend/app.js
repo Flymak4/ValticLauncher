@@ -66,7 +66,7 @@ function buildGroups(releases) {
 }
 const groupPatch = g => { const p = load('patch:' + g.key); return g.list.some(v => v.id === p) ? p : g.latest.id; };
 // Instance picture: a 3D block icon, or the player's own uploaded image (stored as a data URL).
-const isPhoto = i => typeof i === 'string' && i.startsWith('data:image/');
+const isPhoto = i => typeof i === 'string' && (i.startsWith('data:image/') || i.startsWith('pack/'));
 const iconSrc = i => isPhoto(i) ? i : Blocks.cube(i || 'grass');
 const iconTile = (in_, cls) => `<span class="${cls}${isPhoto(in_.icon) ? ' photo' : ''}" style="background:${esc(in_.color || COLORS[0])}"><img src="${esc(iconSrc(in_.icon))}" alt=""></span>`;
 // Square-crop and shrink an uploaded picture so instances.json stays small.
@@ -134,9 +134,9 @@ function refreshHero() {
   } else {
     $('#heroTitle').textContent = t.inst.name;
     $('#heroSub').textContent = `Minecraft ${t.inst.mc}`;
-    $('#chips').innerHTML = `<span class="chip blue">${LOADERS[t.inst.loader]}</span><span class="chip">Instance</span>`;
+    $('#chips').innerHTML = `<span class="chip blue">${LOADERS[t.inst.loader]}</span><span class="chip">${t.inst.official ? 'Official modpack' : 'Instance'}</span>`;
   }
-  setBg([localArt(v, 'wide'), keyArt(v), noteArt(v)]);
+  if (t.kind === 'instance' && t.inst.banner) setBg([t.inst.banner]); else setBg([localArt(v, 'wide'), keyArt(v), noteArt(v)]);
   if (!st.busy) $('#playLabel').textContent = 'Launch';
 }
 
@@ -153,7 +153,7 @@ function versionCard(g, sub, kind) {
 function instanceCard(in_) {
   const c = document.createElement('button'); c.className = 'card'; c.dataset.k = 'i:' + in_.id;
   c.innerHTML = `${iconTile(in_, 'ico')}<small>${esc(LOADERS[in_.loader])} · ${esc(in_.mc)}</small><b>${esc(in_.name)}</b>`;
-  setArt(c, artList(in_.mc));
+  setArt(c, in_.banner ? [in_.banner] : artList(in_.mc));
   c.onclick = () => selectInstance(in_);
   c.ondblclick = () => { selectInstance(in_); $('#play').click(); };
   return c;
@@ -200,7 +200,7 @@ $('#opts').onclick = e => {
   if (pop.classList.contains('on')) return closePop();
   const t = st.target; if (!t) return;
   const isV = t.kind === 'version';
-  $('#popVersion').hidden = !isV; $('#popLoader').hidden = !isV; $('#mDelete').hidden = isV;
+  $('#popVersion').hidden = !isV; $('#popLoader').hidden = !isV; $('#mDelete').hidden = isV || !!(st.target.inst && st.target.inst.official);
   if (isV) { $('#patch').innerHTML = t.group.list.map(v => `<option value="${esc(v.id)}">${esc(v.id)}</option>`).join(''); $('#patch').value = t.version; }
   $('#mb').value = st.settings.memoryMB || 4096; $('#mbv').textContent = ($('#mb').value / 1024).toFixed(1) + ' GB';
   $('#buildInfo').textContent = st.build ? 'Launcher build ' + st.build : '';
@@ -509,7 +509,7 @@ async function init() {
   if (m.status === 'fulfilled') { st.releases = m.value.versions.filter(v => v.type === 'release' && newerThan(v.id, '1.8.8')).sort((x, y) => (y.releaseTime || '').localeCompare(x.releaseTime || '')); st.groups = buildGroups(st.releases); }
   await loadInstances();
   renderHomeVersions();
-  const want = load('target') || '';
+  const want = 'i:valtic-smp'; // the official pack is selected every time the launcher opens
   const inst = want.startsWith('i:') && st.instances.find(i => i.id === want.slice(2));
   if (inst) selectInstance(inst);
   else { const v = want.slice(2); const g = st.groups.find(g => g.list.some(x => x.id === v)) || st.groups[0]; if (g) selectVersion(g, v); }

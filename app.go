@@ -261,7 +261,12 @@ func (a *App) PlayInstance(instanceID string) string {
 		if err != nil {
 			return err
 		}
-		if in.Loader != "vanilla" {
+		if in.Official {
+			if err := core.SyncOfficialMods(ctx, a.emit); err != nil {
+				return err
+			}
+			core.EnsureMenuMod(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader)
+		} else if in.Loader != "vanilla" {
 			a.emit("progress", map[string]any{"stage": "Adding world sharing & voice chat…", "done": 0, "total": 0})
 			core.RestoreMods(filepath.Join(core.InstanceDir(in.ID), "mods"))
 			core.EnsureMods(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, "e4mc", "simple-voice-chat")
@@ -332,7 +337,7 @@ func (a *App) run(launch func(ctx context.Context, s *core.Session) error) strin
 
 // ---- instances ----
 
-func (a *App) ListInstances() []core.Instance { return core.ListInstances() }
+func (a *App) ListInstances() []core.Instance { core.EnsureOfficial(); return core.ListInstances() }
 func (a *App) CreateInstance(name, mc, loader, icon, color string) (*core.Instance, error) {
 	return core.CreateInstance(name, mc, loader, icon, color)
 }

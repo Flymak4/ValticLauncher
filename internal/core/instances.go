@@ -15,15 +15,17 @@ import (
 
 // Instance is a player-made Minecraft setup with its own name, loader, icon and mods folder.
 type Instance struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	MC      string `json:"mc"`
-	Loader  string `json:"loader"` // vanilla, fabric, quilt, forge, neoforge
-	Profile string `json:"profile,omitempty"`
-	Icon    string `json:"icon"`
-	Color   string `json:"color"`
-	Created int64  `json:"created"`
-	Played  int64  `json:"played"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	MC       string `json:"mc"`
+	Loader   string `json:"loader"` // vanilla, fabric, quilt, forge, neoforge
+	Profile  string `json:"profile,omitempty"`
+	Icon     string `json:"icon"`
+	Color    string `json:"color"`
+	Created  int64  `json:"created"`
+	Played   int64  `json:"played"`
+	Banner   string `json:"banner,omitempty"`
+	Official bool   `json:"official,omitempty"`
 }
 
 var instMu sync.Mutex
@@ -41,7 +43,12 @@ func readInstances() []Instance {
 	if b, err := os.ReadFile(instPath()); err == nil {
 		_ = json.Unmarshal(b, &out)
 	}
-	sort.Slice(out, func(i, j int) bool { return max(out[i].Played, out[i].Created) > max(out[j].Played, out[j].Created) })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Official != out[j].Official {
+			return out[i].Official
+		}
+		return max(out[i].Played, out[i].Created) > max(out[j].Played, out[j].Created)
+	})
 	return out
 }
 
@@ -77,7 +84,9 @@ func UpdateInstance(in Instance) error {
 	list := readInstances()
 	for i := range list {
 		if list[i].ID == in.ID {
-			list[i].Name, list[i].Icon, list[i].Color = in.Name, in.Icon, in.Color
+			if !list[i].Official {
+				list[i].Name, list[i].Icon, list[i].Color = in.Name, in.Icon, in.Color
+			}
 			if in.Profile != "" {
 				list[i].Profile = in.Profile
 			}
@@ -91,6 +100,9 @@ func UpdateInstance(in Instance) error {
 }
 
 func DeleteInstance(id string) error {
+	if id == OfficialID {
+		return fmt.Errorf("the Valtic SMP pack can't be deleted")
+	}
 	instMu.Lock()
 	defer instMu.Unlock()
 	list := readInstances()
