@@ -47,6 +47,7 @@ var (
 	brCall    CallState
 	brNews    = "Merry Christmas!\nfrom the Valtic team"
 	brActions = map[string]func(){}
+	brPrefix  = map[string]func(string){}
 )
 
 // StartBridge starts the server once and returns its port and token.
@@ -95,8 +96,21 @@ func StartBridge() (int, string) {
 			http.Error(w, "POST", http.StatusMethodNotAllowed)
 			return
 		}
+		do := r.URL.Query().Get("do")
+		if menuAction(do) {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		brMu.Lock()
-		fn := brActions[r.URL.Query().Get("do")]
+		fn := brActions[do]
+		if fn == nil {
+			if i := strings.Index(do, ":"); i > 0 {
+				if pf := brPrefix[do[:i+1]]; pf != nil {
+					arg := do[i+1:]
+					fn = func() { pf(arg) }
+				}
+			}
+		}
 		brMu.Unlock()
 		if fn != nil {
 			go fn()
@@ -104,13 +118,16 @@ func StartBridge() (int, string) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	registerMenuRoutes(mux, auth)
-	srv := &http.Server{Handler: mux, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: mux, ReadTimeout: 5 * time.Second, WriteTimeout: 60 * time.Second}
 	go srv.Serve(ln)
 	return brPort, brToken
 }
 
 // OnBridgeAction lets the app react to buttons in the game (overlay, mute, hangup).
 func OnBridgeAction(name string, fn func()) { brMu.Lock(); brActions[name] = fn; brMu.Unlock() }
+
+// OnBridgePrefix handles actions like "skin:<id>".
+func OnBridgePrefix(prefix string, fn func(arg string)) { brMu.Lock(); brPrefix[prefix] = fn; brMu.Unlock() }
 
 func SetCallState(c CallState) { brMu.Lock(); brCall = c; brMu.Unlock() }
 func SetNews(s string) {
@@ -296,7 +313,8 @@ func SetMenuBackground(src string) error {
 	}
 	defer out.Close()
 	defer menuBumpBG()
+	_ = os.Remove(menuAnimPath()) // the fire loop only fits the original picture
 	return png.Encode(out, img)
 }
 
-func ClearMenuBackground() { _ = os.Remove(menuBgPath()); menuBumpBG() }
+func ClearMenuBackground() { _ = os.Remove(menuBgPath()); _ = os.Remove(menuAnimPath()); menuBumpBG() }

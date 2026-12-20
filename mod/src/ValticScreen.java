@@ -96,6 +96,57 @@ public class ValticScreen extends Screen {
 //#endif
         }
 
+        /** A blank texture the game fills every frame (player, fire loop). */
+        NativeImage live;
+//#if MC<260400
+        DynamicTexture dt;
+//#endif
+
+        Tex(String name, int w, int h) {
+            this.w = w;
+            this.h = h;
+            live = new NativeImage(w, h, true);
+//#if MC>=260400
+            GpuDevice dev = RenderSystem.getDevice();
+            tex = dev.createTexture("valtic_menu_" + name, GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, GpuFormat.RGBA8_UNORM, w, h, 1, 1);
+            view = dev.createTextureView(tex);
+//#else
+//#if MC>=12111
+            id = Identifier.fromNamespaceAndPath("valtic_menu", "live/" + name);
+//#elif MC>=12100
+            id = ResourceLocation.fromNamespaceAndPath("valtic_menu", "live/" + name);
+//#else
+            id = new ResourceLocation("valtic_menu", "live/" + name);
+//#endif
+//#if MC>=12105
+            dt = new DynamicTexture(() -> "valtic_menu_" + name, live);
+//#else
+            dt = new DynamicTexture(live);
+//#endif
+            Minecraft.getInstance().getTextureManager().register(id, dt);
+//#endif
+        }
+
+        /** Copies ABGR pixels in and sends them to the graphics card. */
+        void push(int[] abgr) {
+            for (int y = 0, i = 0; y < h; y++) {
+                for (int x = 0; x < w; x++, i++) {
+//#if MC>=12102
+                    live.setPixelABGR(x, y, abgr[i]);
+//#else
+                    live.setPixelRGBA(x, y, abgr[i]);
+//#endif
+                }
+            }
+//#if MC>=260400
+            CommandEncoder enc = RenderSystem.getDevice().createCommandEncoder();
+            live.writeToGpuTexture(enc, tex);
+            enc.submit();
+//#else
+            dt.upload();
+//#endif
+        }
+
         void close() {
 //#if MC>=260400
             try { view.close(); } catch (Exception ignored) {}
@@ -106,7 +157,12 @@ public class ValticScreen extends Screen {
 
     private int gen = -1;
     private MenuClient.Frame shown;
-    private Tex base, ui, player;
+    private Tex base, ui;
+    private Tex playerTex, animTex;
+    private PlayerRaster raster;
+    private int animShown = -1;
+    private String rasterSkin = "";
+    private final long start = System.nanoTime();
 
     public ValticScreen() { super(Component.literal("Valtic")); }
 
@@ -121,12 +177,11 @@ public class ValticScreen extends Screen {
         MenuClient.Frame f = MenuClient.frame;
         gen = MenuClient.gen;
         try {
-            Tex b = new Tex("base", f.base), u = new Tex("ui", f.ui);
-            Tex p = f.player != null ? new Tex("player", f.player) : null;
-            if (base != null) base.close();
+            Tex b = shown != null && base != null && shown.baseKey.equals(f.baseKey) ? base : new Tex("base", f.base);
+            Tex u = new Tex("ui", f.ui);
+            if (base != null && b != base) base.close();
             if (ui != null) ui.close();
-            if (player != null) player.close();
-            base = b; ui = u; player = p;
+            base = b; ui = u;
             shown = f;
         } catch (Exception ignored) {
         }
@@ -182,12 +237,8 @@ public class ValticScreen extends Screen {
         if (f == null || base == null || ui == null) return;
         double s = scale();
         draw(g, base, 0, 0, width, height, 0, 0, base.w, base.h);
-        if (player != null && f.frames > 0) {
-            int fw = player.w / f.frames;
-            int fr = MenuClient.playerFrame(f, mx * s, my * s);
-            draw(g, player, (int) Math.round(f.px / s), (int) Math.round(f.py / s), (int) Math.round(f.pw / s), (int) Math.round(f.ph / s),
-                    fr * fw, 0, fw, player.h);
-        }
+        drawAnim(g, f, s);
+        drawPlayer(g, f, s, mx, my);
         draw(g, ui, 0, 0, width, height, 0, 0, ui.w, ui.h);
         MenuClient.Rect r = MenuClient.hit(f, mx * s, my * s);
         if (r != null && r.hover != 0) {
@@ -197,6 +248,57 @@ public class ValticScreen extends Screen {
             g.fill(x0 + k, y0, x1 - k, y1, r.hover);
             g.fill(x0, y0 + k, x0 + k, y1 - k, r.hover);
             g.fill(x1 - k, y0 + k, x1, y1 - k, r.hover);
+        }
+    }
+
+//#if MC>=260100
+    private void drawAnim(GuiGraphicsExtractor g, MenuClient.Frame f, double s) {
+//#else
+    private void drawAnim(GuiGraphics g, MenuClient.Frame f, double s) {
+//#endif
+        MenuClient.Anim a = MenuClient.anim;
+        if (a == null || f.aw <= 0 || !f.bg) return;
+        try {
+            if (animTex == null || animTex.w != a.w || animTex.h != a.h) {
+                if (animTex != null) animTex.close();
+                animTex = new Tex("anim", a.w, a.h);
+                animShown = -1;
+            }
+            int idx = (int) (((System.nanoTime() - start) / 1e9) * a.fps) % a.n;
+            if (idx != animShown) {
+                animTex.push(a.frames[idx]);
+                animShown = idx;
+            }
+            draw(g, animTex, (int) Math.round(f.ax / s), (int) Math.round(f.ay / s), (int) Math.round(f.aw / s), (int) Math.round(f.ah / s), 0, 0, a.w, a.h);
+        } catch (Exception ignored) {
+        }
+    }
+
+//#if MC>=260100
+    private void drawPlayer(GuiGraphicsExtractor g, MenuClient.Frame f, double s, int mx, int my) {
+//#else
+    private void drawPlayer(GuiGraphics g, MenuClient.Frame f, double s, int mx, int my) {
+//#endif
+        int[] skin = MenuClient.skin;
+        if (skin == null || f.pw <= 0 || f.ph <= 0) return;
+        try {
+            double k = Math.min(1.0, 640.0 / f.ph);
+            int rw = Math.max(8, (int) (f.pw * k)), rh = Math.max(8, (int) (f.ph * k));
+            if (raster == null || raster.w != rw || raster.h != rh) {
+                raster = new PlayerRaster(rw, rh);
+                rasterSkin = "";
+                if (playerTex != null) playerTex.close();
+                playerTex = new Tex("player", rw, rh);
+            }
+            if (!rasterSkin.equals(MenuClient.skinKey + f.slim)) {
+                raster.setSkin(skin, MenuClient.skinW, MenuClient.skinH, f.slim);
+                rasterSkin = MenuClient.skinKey + f.slim;
+            }
+            double headX = f.px + f.pw / 2.0, headY = f.py + f.ph - 30.0 * f.ph / 36.0;
+            raster.update(mx * s, my * s, headX, headY, f.w);
+            playerTex.push(raster.px);
+            draw(g, playerTex, (int) Math.round(f.px / s), (int) Math.round(f.py / s), (int) Math.round(f.pw / s), (int) Math.round(f.ph / s), 0, 0, rw, rh);
+        } catch (Exception ignored) {
         }
     }
 
@@ -263,7 +365,7 @@ public class ValticScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         switch (a) {
             case "play", "worlds" -> open(new SelectWorldScreen(this));
-            case "servers" -> open(new JoinMultiplayerScreen(this));
+            case "servers_mc" -> open(new JoinMultiplayerScreen(this));
 //#if MC>=260100 && MC<260300
             case "settings" -> open(new OptionsScreen(this, mc.options, false));
 //#else
@@ -288,6 +390,13 @@ public class ValticScreen extends Screen {
                 }
             }
         }
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        if (playerTex != null) { playerTex.close(); playerTex = null; raster = null; }
+        if (animTex != null) { animTex.close(); animTex = null; }
     }
 
     @Override

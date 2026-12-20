@@ -9,7 +9,7 @@ import java.net.http.HttpResponse;
 
 /**
  * Version-independent part of the Valtic menu. The launcher draws the menu as two
- * pictures (scene + interface) and a strip of player frames; this class fetches them
+ * pictures (scene + interface); the game draws the fire loop and the live player. This class fetches them
  * whenever the window size or the menu changes. Coordinates are window pixels.
  */
 public final class MenuClient {
@@ -21,11 +21,31 @@ public final class MenuClient {
 
     public static final class Frame {
         public int w, h, rev;
-        public boolean bg;
+        public boolean bg, slim;
+        public String baseKey = "", skinKey = "", animKey = "";
+        public int ax, ay, aw, ah;
         public Rect[] rects = new Rect[0];
         public int px, py, pw, ph, frames = 1;
-        public byte[] base, ui, player;
+        public byte[] base, ui;
     }
+
+    /** The player's skin, ARGB. */
+    public static volatile int[] skin;
+    public static volatile int skinW, skinH;
+    public static volatile String skinKey = "";
+
+    /** The fire/smoke loop: frames of ABGR pixels. */
+    public static final class Anim {
+        public int w, h, n, fps;
+        public int[][] frames;
+    }
+
+    public static volatile Anim anim;
+    private static volatile String animKey = "";
+    private static final Object WAKE = new Object();
+
+    /** Ask for a fresh menu right away (after a click). */
+    public static void kick() { synchronized (WAKE) { WAKE.notifyAll(); } }
 
     /** Newest complete frame; the screen uploads it when gen changes. */
     public static volatile Frame frame;
@@ -65,7 +85,7 @@ public final class MenuClient {
                 }
             } catch (Exception ignored) {
             }
-            try { Thread.sleep(400); } catch (InterruptedException e) { return; }
+            try { synchronized (WAKE) { WAKE.wait(400); } } catch (InterruptedException e) { return; }
         }
     }
 
@@ -79,6 +99,15 @@ public final class MenuClient {
         f.h = o.get("h").getAsInt();
         f.rev = o.get("rev").getAsInt();
         f.bg = o.has("bg") && o.get("bg").getAsBoolean();
+        f.slim = o.has("slim") && o.get("slim").getAsBoolean();
+        if (o.has("baseKey")) f.baseKey = o.get("baseKey").getAsString();
+        if (o.has("skinKey")) f.skinKey = o.get("skinKey").getAsString();
+        JsonObject an = o.has("anim") ? o.getAsJsonObject("anim") : null;
+        if (an != null) {
+            f.ax = an.get("X").getAsInt(); f.ay = an.get("Y").getAsInt();
+            f.aw = an.get("W").getAsInt(); f.ah = an.get("H").getAsInt();
+            f.animKey = an.has("key") ? an.get("key").getAsString() : "";
+        }
         JsonElement re = o.get("rects");
         if (re != null && re.isJsonArray()) {
             JsonArray a = re.getAsJsonArray();
@@ -98,11 +127,48 @@ public final class MenuClient {
         f.px = p.get("X").getAsInt(); f.py = p.get("Y").getAsInt();
         f.pw = Math.max(1, p.get("W").getAsInt()); f.ph = Math.max(1, p.get("H").getAsInt());
         f.frames = Math.max(1, p.get("frames").getAsInt());
-        f.base = bytes("/menu/frame.png" + q + "&layer=base");
+        Frame old = frame;
+        if (old != null && old.baseKey.equals(f.baseKey) && old.base != null) f.base = old.base;
+        else f.base = bytes("/menu/frame.png" + q + "&layer=base");
         f.ui = bytes("/menu/frame.png" + q + "&layer=ui");
-        f.player = bytes("/menu/player.png?fw=" + f.pw + "&fh=" + f.ph);
         if (f.base == null || f.ui == null) return null;
+        if (!f.skinKey.equals(skinKey)) loadSkin(f.skinKey);
+        if (f.aw > 0 && !f.animKey.isEmpty() && !f.animKey.equals(animKey)) loadAnim(f.animKey);
         return f;
+    }
+
+    private static void loadSkin(String key) throws Exception {
+        byte[] b = bytes("/menu/skin.raw");
+        if (b == null || b.length < 8) return;
+        java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(b);
+        int w = bb.getInt(), h = bb.getInt();
+        if (w <= 0 || h <= 0 || b.length < 8 + w * h * 4) return;
+        int[] px = new int[w * h];
+        for (int i = 0; i < px.length; i++) px[i] = bb.getInt();   // A R G B
+        skinW = w; skinH = h; skin = px; skinKey = key;
+    }
+
+    private static void loadAnim(String key) throws Exception {
+        byte[] b = bytes("/menu/anim.bin");
+        if (b == null || b.length < 44 || b[0] != 'V' || b[1] != 'A') return;
+        java.nio.ByteBuffer hb = java.nio.ByteBuffer.wrap(b, 4, 40);
+        hb.getInt(); hb.getInt(); hb.getInt(); hb.getInt();   // picture size and spot (the launcher maps it)
+        Anim a = new Anim();
+        a.w = hb.getInt(); a.h = hb.getInt(); a.n = hb.getInt(); a.fps = Math.max(1, hb.getInt());
+        java.io.DataInputStream in = new java.io.DataInputStream(new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(b, 44, b.length - 44), 1 << 16));
+        byte[] row = new byte[a.w * a.h * 4];
+        a.frames = new int[a.n][];
+        for (int k = 0; k < a.n; k++) {
+            in.readFully(row);
+            int[] px = new int[a.w * a.h];
+            for (int i = 0, j = 0; i < px.length; i++, j += 4) {
+                int r = row[j] & 255, g = row[j + 1] & 255, bl = row[j + 2] & 255, al = row[j + 3] & 255;
+                px[i] = (al << 24) | (bl << 16) | (g << 8) | r;   // ABGR
+            }
+            a.frames[k] = px;
+        }
+        anim = a;
+        animKey = key;
     }
 
     private static byte[] bytes(String path) throws Exception {
@@ -117,11 +183,4 @@ public final class MenuClient {
         return null;
     }
 
-    /** Which player frame looks toward the mouse (window pixels). */
-    public static int playerFrame(Frame f, double mx, double my) {
-        if (f == null || f.frames <= 1) return 0;
-        double cx = f.px + f.pw / 2.0;
-        double t = Math.max(-1, Math.min(1, (mx - cx) / (f.w * 0.45)));
-        return (int) Math.round((t + 1) / 2 * (f.frames - 1));
-    }
 }

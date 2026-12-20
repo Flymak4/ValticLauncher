@@ -52,6 +52,13 @@ type MenuLayout struct {
 		X, Y, W, H int
 		Frames     int `json:"frames"`
 	} `json:"player"`
+	BaseKey string `json:"baseKey"` // the scene layer only needs fetching when this changes
+	SkinKey string `json:"skinKey"`
+	Slim    bool   `json:"slim"`
+	Anim    struct {
+		X, Y, W, H int
+		Key        string `json:"key"`
+	} `json:"anim"`
 }
 
 // MenuData is everything the menu shows.
@@ -67,6 +74,13 @@ type MenuData struct {
 	MCLabel  string
 	BG       image.Image // background picture
 	SignedIn bool        // friends account
+	Tab      string
+	Page     int
+	Skins    []SkinCard
+	Friends  []Friend
+	Servers  []SavedServer
+	Stats    MenuStats
+	Patches  []Patch
 }
 
 type SavedServer struct{ Name, IP string }
@@ -342,10 +356,12 @@ func boxBlur(m *image.RGBA, r int) {
 // RenderMenu draws the menu at w x h window pixels as two layers: the scene
 // (background, board, name tag) and the interface on a transparent layer.
 // The game draws the scene, then the live player, then the interface.
-func RenderMenu(d MenuData, w, h int, bgKey string) (*image.RGBA, *image.RGBA, MenuLayout) {
+func RenderMenu(d MenuData, w, h int, bgKey string, needBase bool) (*image.RGBA, *image.RGBA, MenuLayout) {
 	cov, bl, place := coverLayers(d.BG, w, h, bgKey)
 	img := image.NewRGBA(cov.Bounds())
-	copy(img.Pix, cov.Pix)
+	if needBase {
+		copy(img.Pix, cov.Pix)
+	}
 	s := float64(h) / 720
 	c := &mcanvas{img: img, blur: bl, s: s}
 	LW := float64(w) / s // logical width (1280 at 16:9)
@@ -359,13 +375,8 @@ func RenderMenu(d MenuData, w, h int, bgKey string) (*image.RGBA, *image.RGBA, M
 	}
 	picH := float64(place.Dy()) / s
 
-	// news board (it is part of the picture)
-	if d.BG != nil {
-		c.board(d.News, onPic, picH)
-	}
-
 	// top/bottom shade
-	for y := 0; y < h; y++ {
+	for y := 0; needBase && y < h; y++ {
 		t := float64(y) / float64(h)
 		var a float64
 		switch {
@@ -386,7 +397,7 @@ func RenderMenu(d MenuData, w, h int, bgKey string) (*image.RGBA, *image.RGBA, M
 	lay.Player.X, lay.Player.Y = int(c.px(pcx-pw/2)), int(c.px(pfeet-ph))
 	lay.Player.W, lay.Player.H = int(c.px(pw)), int(c.px(ph))
 	lay.Player.Frames = playerFrames
-	if d.Name != "" {
+	if d.Name != "" && needBase {
 		tagS := ptall * 0.075
 		tw := c.measure(d.Name, "pixelify-700", tagS, 0)
 		ty := pfeet - ptall*1.16
@@ -396,12 +407,23 @@ func RenderMenu(d MenuData, w, h int, bgKey string) (*image.RGBA, *image.RGBA, M
 
 	// everything below goes on the interface layer
 	base := img
+	if !needBase {
+		base = nil
+	}
 	c.img = image.NewRGBA(img.Bounds())
+
+	// news board (drawn above the fire smoke)
+	if d.BG != nil && (d.Tab == "play" || d.Tab == "") {
+		c.board(d.News, onPic, picH)
+	}
 
 	// header
 	c.logo(18, 13, 18)
 	c.text(18+26, 12, "VALTIC", "inter-700", 13, hexc(0xe9ecf5, 1), 20, 13*0.18)
-	tabs := []struct{ label, action string }{{"Play", "play"}, {"Worlds", "worlds"}, {"Servers", "servers"}, {"Social", "social"}, {"Settings", "settings"}, {"Quit", "quit"}}
+	tabs := []struct{ label, id string }{{"Play", "play"}, {"Wardrobe", "wardrobe"}, {"Social", "social"}, {"Servers", "servers"}, {"Stats", "stats"}, {"News", "news"}}
+	if d.Tab == "" {
+		d.Tab = "play"
+	}
 	total := 0.0
 	for i, t := range tabs {
 		total += c.measure(t.label, "inter-500", 12, 0)
@@ -410,22 +432,36 @@ func RenderMenu(d MenuData, w, h int, bgKey string) (*image.RGBA, *image.RGBA, M
 		}
 	}
 	tx := (LW - total) / 2
-	for i, t := range tabs {
+	for _, t := range tabs {
 		tw := c.measure(t.label, "inter-500", 12, 0)
 		col := hexc(0x7c849e, 1)
-		if i == 0 {
+		if t.id == d.Tab {
 			col = hexc(0xffffff, 1)
+			c.box(tx, 34, tw, 2, 1, hexc(0x3a5bff, 1))
 		}
 		c.text(tx, 12, t.label, "inter-500", 12, col, 20, 0)
-		c.hit(tx-8, 8, tw+16, 28, 6, t.action, 0x14ffffff)
+		c.hit(tx-8, 8, tw+16, 28, 6, "tab:"+t.id, 0x14ffffff)
 		tx += tw + 26
 	}
+	// right side: settings, quit, then the player
+	rx := LW - 14
+	if d.Name != "" {
+		rx -= 22 + 8 + c.measure(d.Name, "inter-500", 12, 0) + 10
+	}
+	c.box(rx-1, 14, 1, 16, 0, color.NRGBA{255, 255, 255, 30})
+	rx -= 34
+	c.iconPower(rx+8, 9)
+	c.hit(rx, 7, 30, 30, 7, "quit", 0x14ffffff)
+	rx -= 32
+	c.iconGear(rx+8, 9)
+	c.hit(rx, 7, 30, 30, 7, "settings", 0x14ffffff)
 	if d.Name != "" {
 		nw := c.measure(d.Name, "inter-500", 12, 0)
 		c.skinFace(d.Skin, LW-14-22, 11, 22, 5)
 		c.text(LW-14-22-8-nw, 12, d.Name, "inter-500", 12, hexc(0xe9ecf5, 1), 20, 0)
 	}
 
+	if d.Tab == "play" {
 	// bottom-left stack (built from the bottom up)
 	left, width := 14.0, 268.0
 	y := 720 - 38.0
@@ -520,7 +556,7 @@ func RenderMenu(d MenuData, w, h int, bgKey string) (*image.RGBA, *image.RGBA, M
 	}
 
 	// continue playing card
-	cw, chh := 290.0, 130.0
+	cw, chh := 290.0, 166.0
 	cx, cy := LW-14-cw, 720-38-chh
 	c.glass(cx, cy, cw, chh, 12, 0.82, 0.07)
 	c.text(cx+12, cy+10, "CONTINUE PLAYING", "inter-500", 10, hexc(0x7c849e, 1), 13, 10*0.08)
@@ -543,8 +579,19 @@ func RenderMenu(d MenuData, w, h int, bgKey string) (*image.RGBA, *image.RGBA, M
 	c.iconPlay(cx+cw/2-plw/2-14, cy+82+11, 12)
 	c.text(cx+cw/2-plw/2+4, cy+82, pl, "inter-600", 13, hexc(0xffffff, 1), 34, 0)
 	c.hit(cx+12, cy+82, cw-24, 34, 8, playAct, 0x1effffff)
-	// the design's Worlds/Servers row sits under the card
-	_ = chh
+	// Worlds / Servers row
+	bw := (cw - 24 - 6) / 2
+	for k, b := range []struct{ l, a string }{{"Worlds", "worlds"}, {"Servers", "tab:servers"}} {
+		bx := cx + 12 + float64(k)*(bw+6)
+		c.box(bx, cy+122, bw, 30, 7, color.NRGBA{255, 255, 255, 13})
+		lw := c.measure(b.l, "inter-500", 11, 0)
+		c.text(bx+bw/2-lw/2, cy+122, b.l, "inter-500", 11, hexc(0xcfd4e3, 1), 30, 0)
+		c.hit(bx, cy+122, bw, 30, 7, b.a, 0x14ffffff)
+	}
+
+	} else {
+		c.tabPage(d, LW)
+	}
 
 	// footer
 	mc := d.MCLabel

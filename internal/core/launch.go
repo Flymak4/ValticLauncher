@@ -1,6 +1,7 @@
 package core
 
 import (
+	"time"
 	"bufio"
 	"context"
 	"fmt"
@@ -100,7 +101,7 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 	cmd := exec.CommandContext(ctx, java, args...)
 	cmd.Dir = dir
 	if acc != nil {
-		SetMenuProfile(acc.Name, acc.Skin, acc.Variant, dir, launchMC(id))
+		SetMenuProfile(acc.Name, acc.UUID, acc.Skin, acc.Variant, dir, launchMC(id))
 	}
 	if port, tok := StartBridge(); port != 0 {
 		cmd.Env = append(os.Environ(), fmt.Sprintf("VALTIC_PORT=%d", port), "VALTIC_TOKEN="+tok)
@@ -112,6 +113,8 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 		return err
 	}
 	emit.send("running", id)
+	started := time.Now()
+	defer func() { AddPlayTime(time.Since(started)) }()
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 1<<16), 1<<20)
 	var tail []string

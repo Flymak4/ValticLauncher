@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"crypto/sha1"
 	"encoding/binary"
+	"image/color"
 	"encoding/json"
 	"image"
 	_ "image/jpeg"
@@ -32,11 +33,14 @@ var (
 	mLayouts = map[string]MenuLayout{}
 	mBG      image.Image
 	mBGKey   string
+	mSkinRev int
+	mBase    = map[string][]byte{} // scene layer by key
 )
 
 // SetMenuProfile is called on launch so the menu shows the right player and server list.
-func SetMenuProfile(name, skinURL, variant, gameDir, mc string) {
+func SetMenuProfile(name, uuid, skinURL, variant, gameDir, mc string) {
 	mmu.Lock()
+	mUUID = uuid
 	changed := name != mName || skinURL != mSkinURL || gameDir != mGameDir || mc != mMC
 	mName, mSkinURL, mSlim, mGameDir, mMC = name, skinURL, variant == "slim" || variant == "SLIM", gameDir, mc
 	if changed {
@@ -58,6 +62,7 @@ func SetMenuProfile(name, skinURL, variant, gameDir, mc string) {
 			mmu.Lock()
 			if mSkinURL == skinURL {
 				mSkin = img
+				mSkinRev++
 				bumpLocked()
 			}
 			mmu.Unlock()
@@ -66,6 +71,12 @@ func SetMenuProfile(name, skinURL, variant, gameDir, mc string) {
 }
 
 func bumpLocked() {
+	bumpUILocked()
+	mBase = map[string][]byte{}
+}
+
+// bumpUILocked redraws only the interface layer (tabs, lists); the scene is kept.
+func bumpUILocked() {
 	mRev++
 	mCache = map[string][]byte{}
 	mLayouts = map[string]MenuLayout{}
@@ -128,6 +139,24 @@ func menuData() MenuData {
 	if mGameDir != "" {
 		d.Server = readServers(mGameDir)
 	}
+	d.Tab, d.Page = mTab, mPage
+	tab, dir, uuid := mTab, mGameDir, mUUID
+	mmu.Unlock()
+	switch tab {
+	case "wardrobe":
+		d.Skins = wardrobeCards()
+	case "social":
+		d.Friends = menuFriends()
+	case "servers":
+		if dir != "" {
+			d.Servers = readServerList(dir)
+		}
+	case "stats":
+		d.Stats = menuStats(uuid)
+	case "news":
+		d.Patches = menuPatches()
+	}
+	mmu.Lock()
 	return d
 }
 
@@ -142,16 +171,24 @@ func menuSize(r *http.Request) (int, int) {
 
 var renderMu sync.Mutex
 
-// menuFrame renders (or reuses) both layers and the layout for a window size.
+// menuFrame renders (or reuses) a layer and the layout for a window size.
+// The scene layer only changes with the picture, size or player name.
 func menuFrame(w, h int, layer string) ([]byte, MenuLayout) {
 	renderMu.Lock()
 	defer renderMu.Unlock()
 	key := strconv.Itoa(w) + "x" + strconv.Itoa(h)
-	if layer != "ui" {
-		layer = "base"
-	}
 	mmu.Lock()
-	if b, ok := mCache[key+"|"+layer]; ok {
+	_, bgKey := menuBackground()
+	baseKey := key + "|" + bgKey + "|" + mName
+	if layer == "base" {
+		if b, ok := mBase[baseKey]; ok {
+			l, hasL := mLayouts[key]
+			if hasL {
+				mmu.Unlock()
+				return b, l
+			}
+		}
+	} else if b, ok := mCache[key+"|ui"]; ok {
 		l := mLayouts[key]
 		mmu.Unlock()
 		return b, l
@@ -160,14 +197,33 @@ func menuFrame(w, h int, layer string) ([]byte, MenuLayout) {
 	mmu.Unlock()
 	d := menuData()
 	mmu.Lock()
-	_, bgKey := menuBackground()
+	_, needBase := mBase[baseKey]
+	needBase = !needBase
 	mmu.Unlock()
-	base, ui, lay := RenderMenu(d, w, h, bgKey)
+	base, ui, lay := RenderMenu(d, w, h, bgKey, needBase)
 	lay.Rev = rev
-	pb, pu := EncodeMenuPNG(base), EncodeMenuPNG(ui)
+	lay.BaseKey = baseKey
+	if ah, ok := readAnimHeader(); ok && d.BG != nil && ah.PicW > 0 && ah.PicH > 0 {
+		pl := bgPlaceFor(d.BG, w, h)
+		sx, sy := float64(pl.Dx())/float64(ah.PicW), float64(pl.Dy())/float64(ah.PicH)
+		lay.Anim.X = pl.Min.X + int(float64(ah.X)*sx)
+		lay.Anim.Y = pl.Min.Y + int(float64(ah.Y)*sy)
+		lay.Anim.W = int(float64(ah.W) * sx)
+		lay.Anim.H = int(float64(ah.H) * sy)
+		lay.Anim.Key = strconv.FormatInt(fileStamp(menuAnimPath()), 10)
+	}
 	mmu.Lock()
+	lay.SkinKey = strconv.Itoa(mSkinRev)
+	lay.Slim = mSlim
+	pu := EncodeMenuPNG(ui)
+	var pb []byte
+	if base != nil {
+		pb = EncodeMenuPNG(base)
+		mBase[baseKey] = pb
+	} else {
+		pb = mBase[baseKey]
+	}
 	if mRev == rev {
-		mCache[key+"|base"] = pb
 		mCache[key+"|ui"] = pu
 		mLayouts[key] = lay
 	}
@@ -176,6 +232,13 @@ func menuFrame(w, h int, layer string) ([]byte, MenuLayout) {
 		return pu, lay
 	}
 	return pb, lay
+}
+
+func fileStamp(p string) int64 {
+	if st, err := os.Stat(p); err == nil {
+		return st.ModTime().Unix()*1000 + st.Size()%1000
+	}
+	return 0
 }
 
 func registerMenuRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.HandlerFunc) {
@@ -198,6 +261,29 @@ func registerMenuRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.Han
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(b)
 	}))
+	mux.HandleFunc("/menu/skin.raw", auth(func(w http.ResponseWriter, r *http.Request) {
+		mmu.Lock()
+		skin := mSkin
+		mmu.Unlock()
+		if skin == nil {
+			http.NotFound(w, r)
+			return
+		}
+		b := skin.Bounds()
+		out := make([]byte, 8, 8+b.Dx()*b.Dy()*4)
+		binary.BigEndian.PutUint32(out[0:], uint32(b.Dx()))
+		binary.BigEndian.PutUint32(out[4:], uint32(b.Dy()))
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				c := color.NRGBAModel.Convert(skin.At(x, y)).(color.NRGBA)
+				out = append(out, c.A, c.R, c.G, c.B)
+			}
+		}
+		_, _ = w.Write(out)
+	}))
+	mux.HandleFunc("/menu/anim.bin", auth(func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, menuAnimPath())
+	}))
 	mux.HandleFunc("/menu/player.png", auth(func(w http.ResponseWriter, r *http.Request) {
 		fw, _ := strconv.Atoi(r.URL.Query().Get("fw"))
 		fh, _ := strconv.Atoi(r.URL.Query().Get("fh"))
@@ -216,15 +302,26 @@ func registerMenuRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.Han
 // ---- servers.dat (first saved server) ----
 
 func readServers(gameDir string) *SavedServer {
+	var first *SavedServer
+	walkServers(gameDir, func(sv SavedServer) {
+		if first == nil {
+			c := sv
+			first = &c
+		}
+	})
+	return first
+}
+
+func walkServers(gameDir string, fn func(SavedServer)) {
 	f, err := os.Open(filepath.Join(gameDir, "servers.dat"))
 	if err != nil {
-		return nil
+		return
 	}
 	defer f.Close()
 	var rd io.Reader = f
 	head := make([]byte, 2)
 	if _, err := io.ReadFull(f, head); err != nil {
-		return nil
+		return
 	}
 	_, _ = f.Seek(0, 0)
 	if head[0] == 0x1f && head[1] == 0x8b {
@@ -234,14 +331,13 @@ func readServers(gameDir string) *SavedServer {
 	}
 	b, err := io.ReadAll(io.LimitReader(rd, 4<<20))
 	if err != nil {
-		return nil
+		return
 	}
 	n := &nbt{b: b}
 	if n.u8() != 10 {
-		return nil
+		return
 	}
 	n.str()
-	var first *SavedServer
 	n.compound(func(tag byte, name string) bool {
 		if tag == 9 && name == "servers" {
 			et := n.u8()
@@ -251,31 +347,30 @@ func readServers(gameDir string) *SavedServer {
 					n.skip(et)
 					continue
 				}
-				s := SavedServer{}
+				sv := SavedServer{}
 				n.compound(func(t byte, k string) bool {
 					if t == 8 && (k == "name" || k == "ip") {
 						v := n.str()
 						if k == "name" {
-							s.Name = v
+							sv.Name = v
 						} else {
-							s.IP = v
+							sv.IP = v
 						}
 						return true
 					}
 					return false
 				})
-				if first == nil && s.IP != "" {
-					if s.Name == "" {
-						s.Name = s.IP
+				if sv.IP != "" {
+					if sv.Name == "" {
+						sv.Name = sv.IP
 					}
-					first = &s
+					fn(sv)
 				}
 			}
 			return true
 		}
 		return false
 	})
-	return first
 }
 
 type nbt struct {

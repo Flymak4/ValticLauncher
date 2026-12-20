@@ -39,7 +39,8 @@ public final class Bridge {
     public static void action(String name) {
         if (!available()) return;
         HTTP.sendAsync(req("/action?do=" + URLEncoder.encode(name, StandardCharsets.UTF_8))
-                .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
+                .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding())
+                .thenRun(MenuClient::kick);
     }
 
     private static HttpRequest.Builder req(String path) {

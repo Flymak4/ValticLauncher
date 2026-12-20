@@ -49,6 +49,27 @@ func (a *App) startup(ctx context.Context) {
 	core.StartBridge()
 	core.OnBridgeAction("overlay", a.ToggleOverlay)
 	core.OnBridgeAction("social", a.ToggleOverlay)
+	core.OnBridgePrefix("skin:", func(id string) {
+		a.mu.Lock()
+		s := a.session
+		a.mu.Unlock()
+		cape := ""
+		if s != nil {
+			for _, c := range s.Capes {
+				if c.Active {
+					cape = c.ID
+				}
+			}
+		}
+		for _, sk := range core.ListSkins() {
+			if sk.ID == id {
+				core.MenuSkinChanged(id)
+				if err := a.ApplySkin(id, sk.Data, sk.Variant, cape); err != nil {
+					core.Notify("Skin not changed", err.Error())
+				}
+			}
+		}
+	})
 	core.OnBridgeAction("mute", func() { a.emit("call-action", "mute") })
 	core.OnBridgeAction("hangup", func() { a.emit("call-action", "hangup") })
 }
@@ -653,6 +674,7 @@ func (a *App) watchLoop() {
 			continue
 		}
 		core.FetchNews()
+		core.FetchPatchNotes()
 		groups, _ := core.ListGroups()
 		names := map[string]string{}
 		now := map[string]int{}
