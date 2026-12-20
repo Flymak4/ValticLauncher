@@ -10,7 +10,62 @@ permissions:
   contents: write
 
 jobs:
+  mods:
+    name: menu mod ${{ matrix.loader }} ${{ matrix.mc }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {loader: fabric, mc: '1.20.1'}
+          - {loader: fabric, mc: '1.20.4'}
+          - {loader: fabric, mc: '1.20.6'}
+          - {loader: neoforge, mc: '1.20.6'}
+          - {loader: fabric, mc: '1.21.1'}
+          - {loader: neoforge, mc: '1.21.1'}
+          - {loader: fabric, mc: '1.21.3'}
+          - {loader: neoforge, mc: '1.21.3'}
+          - {loader: fabric, mc: '1.21.4'}
+          - {loader: neoforge, mc: '1.21.4'}
+          - {loader: fabric, mc: '1.21.5'}
+          - {loader: neoforge, mc: '1.21.5'}
+          - {loader: fabric, mc: '1.21.8'}
+          - {loader: neoforge, mc: '1.21.8'}
+          - {loader: fabric, mc: '1.21.10'}
+          - {loader: neoforge, mc: '1.21.10'}
+          - {loader: fabric, mc: '1.21.11'}
+          - {loader: neoforge, mc: '1.21.11'}
+          - {loader: fabric, mc: '26.1.2'}
+          - {loader: neoforge, mc: '26.1.2'}
+          - {loader: fabric, mc: '26.2'}
+          - {loader: neoforge, mc: '26.2'}
+          - {loader: fabric, mc: '26.3'}
+          - {loader: neoforge, mc: '26.3'}
+          - {loader: fabric, mc: '26.4.1'}
+          - {loader: neoforge, mc: '26.4.1'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            25
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.8.0'
+      - name: Build
+        run: python3 mod/tools/build_target.py ${{ matrix.loader }} ${{ matrix.mc }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: menu-${{ matrix.loader }}-${{ matrix.mc }}
+          path: mod/out/*.jar
+
   windows:
+    needs: mods
+    if: ${{ !cancelled() }}
     runs-on: windows-latest
     env:
       VALTIC_MSA_CLIENT_ID: ${{ vars.VALTIC_MSA_CLIENT_ID || secrets.VALTIC_MSA_CLIENT_ID || '5cc9c47c-7e6e-4012-9ef3-b73b06d73e7a' }}
@@ -39,17 +94,16 @@ jobs:
         run: |
           python -m pip install --quiet fonttools brotli
           python tools/make_menufonts.py
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
-      - name: Build in-game menu mod
-        shell: bash
+      - name: Menu mod jars
+        uses: actions/download-artifact@v4
         continue-on-error: true
-        run: bash mod/build-mods.sh
+        with:
+          pattern: menu-*
+          merge-multiple: true
+          path: internal/core/modjars
+      - name: List menu mod jars
+        shell: bash
+        run: ls -la internal/core/modjars
       - name: Resolve modules
         run: go mod tidy
       - name: Test core
