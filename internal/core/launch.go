@@ -41,7 +41,12 @@ func BuildArgs(v *Version, vars map[string]string, jar string, memMB int, extra 
 			libs = append(libs, l.path)
 		}
 	}
-	vars["classpath"] = strings.Join(append(libs, jar), ";")
+	// NeoForge/Forge load Minecraft themselves; the vanilla jar on the classpath
+	// clashes with their own copy ("Modules minecraft and _1._21._1 export package…").
+	if !strings.Contains(v.MainClass, "bootstraplauncher") {
+		libs = append(libs, jar)
+	}
+	vars["classpath"] = strings.Join(libs, ";")
 	var jvm, game []string
 	add := func(dst *[]string, as []Arg) {
 		for _, a := range as {
