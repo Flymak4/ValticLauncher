@@ -216,6 +216,8 @@ $('#mBgClear').onclick = async () => { await go().ClearMenuBackground(); $('#mBg
 document.addEventListener('click', closePop);
 $('#patch').onchange = e => { const t = st.target; t.version = e.target.value; store('patch:' + t.group.key, t.version); store('target', 'v:' + t.version); refreshHero(); renderShelf(); };
 $$('#loader button').forEach(b => b.onclick = () => { st.loader = b.dataset.l; $$('#loader button').forEach(x => x.classList.toggle('on', x === b)); store('loader', st.loader); refreshHero(); });
+$('#rend') && ($('#rend').value = localStorage.getItem('renderer') || 'ask');
+if ($('#rend')) $('#rend').onchange = e => { const v = e.target.value; v === 'ask' ? localStorage.removeItem('renderer') : localStorage.setItem('renderer', v); toast('Renderer: ' + e.target.selectedOptions[0].text); };
 $('#boost').onchange = e => { go().SetBoost(e.target.checked); toast(e.target.checked ? 'Valtic Boost on: performance mods are added next launch.' : 'Valtic Boost off: its mods are removed next launch.'); };
 $('#mb').oninput = e => $('#mbv').textContent = (e.target.value / 1024).toFixed(1) + ' GB';
 $('#mb').onchange = e => { st.settings.memoryMB = +e.target.value; go().SaveSettings(st.settings); };
@@ -241,10 +243,34 @@ $('#play').onclick = async () => {
   if (st.busy) { go().Stop(); return; }
   if (!st.session) { login(); return; }
   const t = st.target; if (!t) return;
-  setBusy(true); setProgress({ stage: 'Preparing Minecraft…', done: 0, total: 0 });
+  const mc = t.kind === 'instance' ? t.inst.mc : t.version;
+  const ld = t.kind === 'instance' ? t.inst.loader : (st.loader === 'fabric' ? 'fabric' : 'vanilla');
+  let r = 'opengl';
+  if (await go().VulkanOK(mc, ld)) {
+    r = localStorage.getItem('renderer') || await askRenderer();
+    if (!r) return;
+  }
+  go().SetRenderer(r);
+  setBusy(true); setProgress({ stage: r === 'vulkan' ? 'Preparing Minecraft (Vulkan)…' : 'Preparing Minecraft…', done: 0, total: 0 });
   const err = t.kind === 'instance' ? await go().PlayInstance(t.inst.id) : await go().Play(t.version, st.loader === 'fabric');
   if (err) { setBusy(false); showErr(err); }
 };
+
+function askRenderer() {
+  return new Promise(res => {
+    const m = document.createElement('div'); m.className = 'rpick';
+    m.innerHTML = `<div class="rbox"><h3>How do you want to start?</h3>
+      <button data-r="vulkan" class="rbtn rec"><b>Vulkan</b><span>Recommended · usually more FPS</span></button>
+      <button data-r="opengl" class="rbtn"><b>OpenGL</b><span>Classic renderer · works with every mod and shader</span></button>
+      <label class="rrem"><input type="checkbox"> Remember my choice</label>
+      <a class="rcancel">Cancel</a></div>`;
+    document.body.append(m); requestAnimationFrame(() => m.classList.add('on'));
+    const done = v => { if (v && m.querySelector('input').checked) localStorage.setItem('renderer', v); m.classList.remove('on'); setTimeout(() => m.remove(), 200); res(v); };
+    m.querySelectorAll('.rbtn').forEach(b => b.onclick = () => done(b.dataset.r));
+    m.querySelector('.rcancel').onclick = () => done(null);
+    m.onclick = e => { if (e.target === m) done(null); };
+  });
+}
 
 // ---------- Update now: blue snow on hover (button only exists when an update is ready) ----------
 const ub = $('#updateBtn'); let snowTimer;

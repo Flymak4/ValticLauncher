@@ -388,3 +388,16 @@ body.overlay #ringBox.on{left:8px;right:8px;width:auto;top:8px;bottom:auto}
 .boostrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .boostrow input{width:16px;height:16px;accent-color:var(--blue2)}
 .boostrow .hint{flex-basis:100%;margin-left:24px}
+
+.rpick{position:fixed;inset:0;z-index:999;display:grid;place-items:center;background:rgba(0,0,0,0);backdrop-filter:blur(0);transition:.2s}
+.rpick.on{background:rgba(0,0,0,.55);backdrop-filter:blur(6px)}
+.rbox{width:360px;padding:22px;border-radius:16px;background:rgba(20,22,30,.92);border:1px solid rgba(255,255,255,.1);transform:scale(.94);opacity:0;transition:.2s;display:flex;flex-direction:column;gap:10px}
+.rpick.on .rbox{transform:none;opacity:1}
+.rbox h3{margin:0 0 4px;font-size:17px}
+.rbtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;cursor:pointer;text-align:left}
+.rbtn span{font-size:12px;opacity:.65}
+.rbtn:hover{background:rgba(255,255,255,.1)}
+.rbtn.rec{border-color:#4f8cff;background:rgba(79,140,255,.15)}
+.rrem{font-size:12px;opacity:.8;display:flex;gap:6px;align-items:center}
+.rcancel{font-size:12px;opacity:.6;cursor:pointer;align-self:center}
+#rend{margin-left:auto;background:rgba(255,255,255,.06);color:inherit;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:3px 6px}

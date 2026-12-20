@@ -266,6 +266,12 @@ func (a *App) SignOut() {
 	core.SaveSession(nil)
 }
 
+// SetRenderer picks Vulkan or OpenGL for the next launch.
+func (a *App) SetRenderer(r string) { core.SetRenderer(r) }
+
+// VulkanOK says whether the Vulkan choice should be offered.
+func (a *App) VulkanOK(mc, loader string) bool { return core.VulkanOK(mc, loader) }
+
 // Play quick-launches a plain version (optionally with Fabric) in its shared folder.
 func (a *App) Play(version string, fabric bool) string {
 	return a.run(func(ctx context.Context, s *core.Session) error {

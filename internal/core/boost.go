@@ -38,6 +38,26 @@ var boostNeoForge = []string{
 
 const boostIndex = ".valtic-boost.json"
 
+// Vulkan mode: VulkanMod replaces the OpenGL renderer, so the mods that hook into
+// OpenGL rendering are switched off while it is on (and back on for OpenGL).
+var vulkanClash = map[string]bool{"sodium": true, "sodium-extra": true, "immediatelyfast": true,
+	"entityculling": true, "moreculling": true, "badoptimizations": true, "particle-core": true,
+	"obe": true, "tekst": true, "polydium": true, "optipainting-reloaded": true}
+
+var vulkanMCs = map[string]bool{"1.20": true, "1.20.1": true, "1.20.2": true, "1.20.3": true, "1.20.4": true,
+	"1.20.5": true, "1.20.6": true, "1.21": true, "1.21.1": true, "1.21.2": true, "1.21.3": true, "1.21.4": true,
+	"1.21.5": true, "1.21.9": true, "1.21.10": true, "1.21.11": true, "26.1": true, "26.1.1": true, "26.1.2": true}
+
+var renderer = "opengl"
+
+// SetRenderer picks "vulkan" or "opengl" for the next launch.
+func SetRenderer(r string) { renderer = r }
+
+// VulkanOK says whether Vulkan can be offered for this version and loader.
+func VulkanOK(mc, loader string) bool {
+	return vulkanMCs[mc] && (loader == "fabric" || loader == "quilt" || loader == "vanilla")
+}
+
 // EnsureBoost adds the performance mods to a mods folder (in parallel, cached after the
 // first launch) and removes any that clash with a mod the player installed.
 func EnsureBoost(ctx context.Context, dir, mc, loader string, emit Emit) {
@@ -54,6 +74,11 @@ func EnsureBoost(ctx context.Context, dir, mc, loader string, emit Emit) {
 	default:
 		return
 	}
+	vk := renderer == "vulkan" && VulkanOK(mc, loader) && !userHasRenderer(dir)
+	skip := func(s string) bool { return (vk && vulkanClash[s]) || (!vk && s == "vulkanmod") }
+	if vk {
+		slugs = append(append([]string{}, slugs...), "vulkanmod")
+	}
 	_ = os.MkdirAll(dir, 0o755)
 	idxPath := filepath.Join(dir, boostIndex)
 	idx := map[string]string{} // project -> file ("" = no build for this version)
@@ -64,7 +89,13 @@ func EnsureBoost(ctx context.Context, dir, mc, loader string, emit Emit) {
 	lj, _ := json.Marshal(modLoaders(loader))
 	var want []string
 	seen := map[string]bool{}
-	for _, f := range idx { // switched off by a vanilla launch earlier: turn back on
+	for p, f := range idx { // switch each boost mod on or off for this launch
+		if f != "" && skip(p) {
+			if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+				_ = os.Rename(filepath.Join(dir, f), filepath.Join(dir, f+offSuffix))
+			}
+			continue
+		}
 		if f != "" {
 			if _, err := os.Stat(filepath.Join(dir, f+offSuffix)); err == nil {
 				_ = os.Rename(filepath.Join(dir, f+offSuffix), filepath.Join(dir, f))
@@ -72,6 +103,9 @@ func EnsureBoost(ctx context.Context, dir, mc, loader string, emit Emit) {
 		}
 	}
 	for _, s := range slugs {
+		if skip(s) {
+			continue
+		}
 		if f, ok := idx[s]; ok {
 			if f == "" {
 				continue // checked before: no build for this version
@@ -130,6 +164,23 @@ func EnsureBoost(ctx context.Context, dir, mc, loader string, emit Emit) {
 	dedupeBoost(dir, idx)
 	b, _ := json.Marshal(idx)
 	_ = os.WriteFile(idxPath, b, 0o644)
+}
+
+// userHasRenderer: the player installed their own Sodium/Iris/Embeddium, so VulkanMod would clash.
+func userHasRenderer(dir string) bool {
+	mine := boostFiles(dir)
+	es, _ := os.ReadDir(dir)
+	for _, e := range es {
+		if mine[e.Name()] || !strings.HasSuffix(e.Name(), ".jar") {
+			continue
+		}
+		for _, id := range jarModIDs(filepath.Join(dir, e.Name())) {
+			if id == "sodium" || id == "iris" || id == "embeddium" || id == "rubidium" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // dedupeBoost deletes a boost mod when another jar in the folder is the same mod
