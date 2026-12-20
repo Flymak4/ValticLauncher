@@ -126,7 +126,7 @@ window.Skin3D = (() => {
 
     if (opts.drag) {
       let lx = 0, ly = 0;
-      host.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; host.setPointerCapture(e.pointerId); });
+      host.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; dragging = true; lx = e.clientX; ly = e.clientY; host.setPointerCapture(e.pointerId); });
       host.addEventListener('pointermove', e => { if (!dragging) return; state.yaw += (e.clientX - lx) * .6; state.pitch = Math.max(-35, Math.min(35, state.pitch - (e.clientY - ly) * .3)); lx = e.clientX; ly = e.clientY; if (opts.still) pose(0); });
       host.addEventListener('pointerup', () => dragging = false);
       host.addEventListener('pointercancel', () => dragging = false);
