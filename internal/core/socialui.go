@@ -41,6 +41,19 @@ func socialAction(do string) bool {
 	switch {
 	case strings.HasPrefix(do, "sel:"):
 		soSel, soDraft, soMsgs, soMsgFor, soStatus = do[4:], "", nil, "", ""
+	case strings.HasPrefix(do, "send:"):
+		body, to := strings.TrimSpace(do[5:]), soSel
+		if body != "" && to != "" {
+			soMu.Unlock()
+			err := SendMessage(to, body)
+			soMu.Lock()
+			if err != nil {
+				soStatus = "Couldn't send: " + err.Error()
+			} else {
+				soStatus = ""
+			}
+			soMsgAt = time.Time{}
+		}
 	case strings.HasPrefix(do, "type:"):
 		if utf8.RuneCountInString(soDraft) < 300 {
 			soDraft += do[5:]
@@ -282,18 +295,10 @@ func renderSocial(v socialView, w, h int) (*image.RGBA, MenuLayout) {
 		c.text(cx, bottom-24, "No messages yet. Say hi!", "inter-400", 12, hexc(0x6f7792, 1), 18, 0)
 	}
 
-	// input line
+	// input line: the game draws what you type itself (instant), the launcher only the box
 	iy := py + ph - inputH - 12
 	c.box(cx, iy, cw, inputH, 10, color.NRGBA{255, 255, 255, 16})
-	txt, tc := v.Draft+"_", hexc(0xf1f3fa, 1)
-	if v.Draft == "" {
-		txt, tc = "Type a message, Enter to send", hexc(0x6f7792, 1)
-	}
-	for c.measure(txt, "inter-400", 12, 0) > cw-24 && utf8.RuneCountInString(txt) > 1 {
-		_, n := utf8.DecodeRuneInString(txt)
-		txt = txt[n:]
-	}
-	c.text(cx+12, iy, txt, "inter-400", 12, tc, inputH, 0)
+	lay.Input.X, lay.Input.Y, lay.Input.W, lay.Input.H = int(c.px(cx+12)), int(c.px(iy)), int(c.px(cw-24)), int(c.px(inputH))
 	if v.Status != "" {
 		c.text(cx, iy-18, clip(c, v.Status, "inter-400", 10, cw), "inter-400", 10, hexc(0xff8a8a, 1), 14, 0)
 	}

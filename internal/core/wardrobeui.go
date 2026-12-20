@@ -219,7 +219,7 @@ func (c *mcanvas) wardrobeEditor(e WardrobeEdit, x, y, w, h float64) {
 			c.line(cx+12, cy+12, cx+sz-12, cy+sz-12, 2, hexc(0xb7bdd0, 1))
 			c.line(cx+sz-12, cy+12, cx+12, cy+sz-12, 2, hexc(0xb7bdd0, 1))
 		} else {
-			c.capeFront(cp.Img, cx+12.5, cy+4, 15, 32)
+			c.capeFront(cp.Img, cx+(sz-20)/2, cy+4, 20, 32)
 		}
 		c.hit(cx, cy, sz, sz, 7, "w:cape:"+cp.ID, 0x14ffffff)
 	}
@@ -383,7 +383,9 @@ func (c *mcanvas) wardrobeScene(d MenuData, LW float64, lay *MenuLayout) {
 				c.line(bx+14, by+14, bx+sz-14, by+sz-14, 2, hexc(0xb7bdd0, 1))
 				c.line(bx+sz-14, by+14, bx+14, by+sz-14, 2, hexc(0xb7bdd0, 1))
 			} else {
-				c.capeFront(cp.Img, bx+(sz-17)/2, by+5, 17, sz-10)
+				ch := sz - 10
+				cw := ch * 10 / 16 // capes are 10x16
+				c.capeFront(cp.Img, bx+(sz-cw)/2, by+5, cw, ch)
 			}
 			c.hit(bx, by, sz, sz, 8, "w:cape:"+cp.ID, 0x14ffffff)
 		}

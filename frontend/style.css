@@ -384,3 +384,7 @@ body.overlay #ringBox.on{left:8px;right:8px;width:auto;top:8px;bottom:auto}
 .wlabel{font-size:12px;color:var(--faint);margin-right:4px}
 .wchip{height:30px;padding:0 12px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--dim);font-size:12px}
 .wchip.on{border-color:var(--blue2);color:#fff;background:rgba(58,91,255,.14)}
+
+.boostrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.boostrow input{width:16px;height:16px;accent-color:var(--blue2)}
+.boostrow .hint{flex-basis:100%;margin-left:24px}

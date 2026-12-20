@@ -197,6 +197,8 @@ public class ValticScreen extends Screen {
     protected void init() {
         Minecraft mc = Minecraft.getInstance();
         MenuClient.use(social ? "/social" : "/menu");
+        MenuClient.visible = true;
+        MenuClient.kick();
         MenuClient.want(mc.getWindow().getWidth(), mc.getWindow().getHeight());
     }
 
@@ -285,7 +287,10 @@ public class ValticScreen extends Screen {
     private final java.util.Map<Integer, Long> keyAt = new java.util.HashMap<>();
     private boolean keysReady;
 
-    /** Typing in the friends screen: sends letters, Backspace and Enter to the launcher. */
+    /** What you're typing in the friends screen. Kept here and drawn by the game, so it's instant. */
+    private final StringBuilder draft = new StringBuilder();
+
+    /** Typing in the friends screen: letters and Backspace edit the draft, Enter sends it. */
     private void pollTyping() {
         long now = System.currentTimeMillis();
         boolean shift = keyDown(K_LSHIFT) || keyDown(K_RSHIFT);
@@ -296,9 +301,38 @@ public class ValticScreen extends Screen {
         boolean back = rep(1000, keyDown(K_BACK), now);
         boolean enter = rep(1001, keyDown(K_ENTER) || keyDown(K_PAD_ENTER), now);
         if (!keysReady) { keysReady = true; return; }   // ignore keys already held when it opened
-        if (typed.length() > 0) Bridge.action("s:type:" + typed);
-        if (back) Bridge.action("s:back");
-        if (enter) Bridge.action("s:enter");
+        if (typed.length() > 0 && draft.length() < 300) draft.append(typed);
+        if (back && draft.length() > 0) draft.setLength(draft.length() - 1);
+        if (enter && draft.toString().trim().length() > 0) {
+            Bridge.action("s:send:" + draft);
+            draft.setLength(0);
+        }
+    }
+
+    /** Draws the draft (or a hint) inside the launcher's input box. */
+//#if MC>=260100
+    private void drawDraft(GuiGraphicsExtractor g, MenuClient.Frame f, double s) {
+//#else
+    private void drawDraft(GuiGraphics g, MenuClient.Frame f, double s) {
+//#endif
+        if (f.iw <= 0) return;
+        Minecraft mc = Minecraft.getInstance();
+        int x = (int) Math.round(f.ix / s), w = (int) Math.round(f.iw / s);
+        int y = (int) Math.round((f.iy + f.ih / 2.0) / s) - 4;
+        String t = draft.toString();
+        int col = 0xFFF1F3FA;
+        if (t.isEmpty()) {
+            t = "Type a message, Enter to send";
+            col = 0xFF6F7792;
+        } else {
+            if ((System.currentTimeMillis() / 500) % 2 == 0) t += "_";
+            while (t.length() > 1 && mc.font.width(t) > w) t = t.substring(1);
+        }
+//#if MC>=260100
+        g.text(mc.font, t, x, y, col);
+//#else
+        g.drawString(mc.font, t, x, y, col);
+//#endif
     }
 
     /** Key press with auto-repeat: true on the press, then every 35 ms after 450 ms held. */
@@ -415,6 +449,7 @@ public class ValticScreen extends Screen {
             drawPlayer(g, f, s, mx, my, dt);
         }
         draw(g, ui, 0, 0, width, height, 0, 0, ui.w, ui.h);
+        if (social) drawDraft(g, f, s);
         if (panelTex != null && f.qw > 0 && ward) {
             double t = Math.min(1, (nowNs - panelAt) / 1e9 / 0.35);
             double e = 1 - Math.pow(1 - t, 3);
@@ -467,6 +502,8 @@ public class ValticScreen extends Screen {
     private String nextKey = "";
     private double walkT = -1;                    // walk-off/on clock (s), -1 = still
     private String capeShown = "";
+    private long lastRaster;
+    private static long nowNs() { return System.nanoTime(); }
     private static final double SIDE = -Math.PI / 2 + 0.45;   // side-on, facing left
 
 //#if MC>=260100
@@ -548,8 +585,11 @@ public class ValticScreen extends Screen {
             raster.walk = Math.max(0, walk);
             raster.follow = follow && !dragging;
             double headX = rx + rw / 2.0 + offset, headY = ry + rh - 30.0 * rh / 36.0;
-            raster.update(mx * s, my * s, headX, headY, f.w);
-            playerTex.push(raster.px);
+            if (nowNs() - lastRaster >= 16_000_000L) {   // at most 60 redraws a second
+                lastRaster = nowNs();
+                raster.update(mx * s, my * s, headX, headY, f.w);
+                playerTex.push(raster.px);
+            }
             draw(g, playerTex, (int) Math.round((rx + offset) / s), (int) Math.round(ry / s), (int) Math.round(rw / s), (int) Math.round(rh / s), 0, 0, raster.w, raster.h);
         } catch (Exception ignored) {
         }
@@ -656,7 +696,10 @@ public class ValticScreen extends Screen {
 //#endif
             case "quit" -> mc.stop();
             default -> {
-                if (a.startsWith("chat:")) {
+                if (a.startsWith("s:sel:")) {
+                    draft.setLength(0);
+                    Bridge.action(a);
+                } else if (a.startsWith("chat:")) {
                     if (a.length() > 5) Bridge.action("s:sel:" + a.substring(5));
                     open(new ValticScreen(true, this));
                 } else if (a.startsWith("join:")) {
@@ -681,6 +724,7 @@ public class ValticScreen extends Screen {
     @Override
     public void removed() {
         super.removed();
+        MenuClient.visible = false;
         if (playerTex != null) { playerTex.close(); playerTex = null; raster = null; }
         if (panelTex != null) { panelTex.close(); panelTex = null; }
         if (animTex != null) { animTex.close(); animTex = null; }

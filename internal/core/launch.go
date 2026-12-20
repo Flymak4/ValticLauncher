@@ -66,7 +66,12 @@ func BuildArgs(v *Version, vars map[string]string, jar string, memMB int, extra 
 			game = append(game, expand(s, vars))
 		}
 	}
-	out := []string{fmt.Sprintf("-Xmx%dM", memMB), "-Xms512M"}
+	out := []string{fmt.Sprintf("-Xmx%dM", memMB)}
+	if strings.Contains(extra, "-XX:+Use") && strings.Contains(extra, "GC") {
+		out = append(out, "-Xms512M") // the player picked their own garbage collector
+	} else {
+		out = append(out, PerfJVMArgs(memMB)...)
+	}
 	out = append(out, strings.Fields(extra)...)
 	out = append(out, jvm...)
 	out = append(out, v.MainClass)
@@ -114,6 +119,9 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 	SyncOptionsIn(dir)
 	defer SyncOptionsOut(dir)
 	hideWindow(cmd)
+	if !BoostOff() {
+		boostPriority(cmd)
+	}
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout
 	if err := cmd.Start(); err != nil {

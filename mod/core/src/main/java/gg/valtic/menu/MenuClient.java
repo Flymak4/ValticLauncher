@@ -30,6 +30,7 @@ public final class MenuClient {
         public String mode = "", panelKey = "", capeKey = "";
         public double zoom = 1;
         public int qx, qy, qw, qh;   // side panel spot
+        public int ix, iy, iw, ih;   // friends screen: where the typed text goes
     }
 
     /** The cape shown in the wardrobe, ARGB (null = none). */
@@ -64,6 +65,9 @@ public final class MenuClient {
 
     private MenuClient() {}
 
+    /** True while a Valtic screen is open; otherwise the loop sleeps (no work while you play). */
+    public static volatile boolean visible;
+
     /** "/menu" for the title screen, "/social" for the friends screen. */
     private static volatile String prefix = "/menu";
 
@@ -90,6 +94,10 @@ public final class MenuClient {
         String havePrefix = "";
         while (true) {
             try {
+                if (!visible) {
+                    synchronized (WAKE) { WAKE.wait(1000); }
+                    continue;
+                }
                 int w = wantW, h = wantH;
                 String pre = prefix;
                 if (!pre.equals(havePrefix)) { haveRev = -1; havePrefix = pre; }
@@ -132,6 +140,11 @@ public final class MenuClient {
             f.qx = pn.get("X").getAsInt(); f.qy = pn.get("Y").getAsInt();
             f.qw = pn.get("W").getAsInt(); f.qh = pn.get("H").getAsInt();
             f.panelKey = pn.has("key") ? pn.get("key").getAsString() : "";
+        }
+        JsonObject in = o.has("input") ? o.getAsJsonObject("input") : null;
+        if (in != null) {
+            f.ix = in.get("X").getAsInt(); f.iy = in.get("Y").getAsInt();
+            f.iw = in.get("W").getAsInt(); f.ih = in.get("H").getAsInt();
         }
         JsonObject an = o.has("anim") ? o.getAsJsonObject("anim") : null;
         if (an != null) {

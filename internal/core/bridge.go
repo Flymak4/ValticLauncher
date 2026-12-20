@@ -275,9 +275,13 @@ func HasMenuMod(mc, loader string) bool { n, _ := menuJar(mc, loader); return n 
 
 // MenuModsOnly keeps vanilla play pure: anything except the menu and Fabric API is switched off.
 func MenuModsOnly(modsDir string) {
+	keep := boostFiles(modsDir) // Valtic Boost stays on: same game, more FPS
 	ents, _ := os.ReadDir(modsDir)
 	for _, e := range ents {
 		n := strings.ToLower(e.Name())
+		if keep[e.Name()] {
+			continue
+		}
 		if strings.HasSuffix(n, ".jar") && !strings.HasPrefix(n, "valtic-menu-") && !strings.HasPrefix(n, "fabric-api") {
 			_ = os.Rename(filepath.Join(modsDir, e.Name()), filepath.Join(modsDir, e.Name()+offSuffix))
 		}

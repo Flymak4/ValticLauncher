@@ -205,6 +205,7 @@ $('#opts').onclick = e => {
   if (isV) { $('#patch').innerHTML = t.group.list.map(v => `<option value="${esc(v.id)}">${esc(v.id)}</option>`).join(''); $('#patch').value = t.version; }
   $('#mb').value = st.settings.memoryMB || 4096; $('#mbv').textContent = ($('#mb').value / 1024).toFixed(1) + ' GB';
   $('#buildInfo').textContent = st.build ? 'Launcher build ' + st.build : '';
+  go().BoostOn().then(on => { $('#boost').checked = on; }).catch(() => {});
   go().HasMenuBackground().then(h => { $('#mBgClear').hidden = !h; $('#mBg').textContent = h ? 'Change picture' : 'Choose picture'; }).catch(() => {});
   const r = $('#opts').getBoundingClientRect(); pop.style.left = r.left + 'px'; pop.style.top = '';
   pop.classList.add('on'); pop.style.top = Math.max(90, r.top - pop.offsetHeight - 10) + 'px'; $('#opts').classList.add('on');
@@ -215,6 +216,7 @@ $('#mBgClear').onclick = async () => { await go().ClearMenuBackground(); $('#mBg
 document.addEventListener('click', closePop);
 $('#patch').onchange = e => { const t = st.target; t.version = e.target.value; store('patch:' + t.group.key, t.version); store('target', 'v:' + t.version); refreshHero(); renderShelf(); };
 $$('#loader button').forEach(b => b.onclick = () => { st.loader = b.dataset.l; $$('#loader button').forEach(x => x.classList.toggle('on', x === b)); store('loader', st.loader); refreshHero(); });
+$('#boost').onchange = e => { go().SetBoost(e.target.checked); toast(e.target.checked ? 'Valtic Boost on: performance mods are added next launch.' : 'Valtic Boost off: its mods are removed next launch.'); };
 $('#mb').oninput = e => $('#mbv').textContent = (e.target.value / 1024).toFixed(1) + ' GB';
 $('#mb').onchange = e => { st.settings.memoryMB = +e.target.value; go().SaveSettings(st.settings); };
 $('#mFolder').onclick = () => { const t = st.target; t.kind === 'instance' ? go().OpenInstanceFolder(t.inst.id) : go().OpenGameFolder(t.version); };

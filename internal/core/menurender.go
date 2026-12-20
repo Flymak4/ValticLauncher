@@ -59,10 +59,11 @@ type MenuLayout struct {
 		X, Y, W, H int
 		Key        string `json:"key"` // changes when the side panel opens (the game slides it in)
 	} `json:"panel"`
-	CapeKey  string      `json:"capeKey"`
-	panelImg *image.RGBA // drawn separately so the game can animate it
-	SkinKey  string      `json:"skinKey"`
-	Slim     bool        `json:"slim"`
+	CapeKey  string                   `json:"capeKey"`
+	Input    struct{ X, Y, W, H int } `json:"input"` // friends screen: where the game draws the typed text
+	panelImg *image.RGBA              // drawn separately so the game can animate it
+	SkinKey  string                   `json:"skinKey"`
+	Slim     bool                     `json:"slim"`
 	Anim     struct {
 		X, Y, W, H int
 		Key        string `json:"key"`

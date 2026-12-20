@@ -234,6 +234,8 @@ func (a *App) Art() ([]core.Art2, error)         { return core.PatchNoteArt() }
 func (a *App) News() ([]core.Art2, error)        { return core.NewsArt() }
 
 func (a *App) SaveSettings(s core.Settings) { core.SaveSettings(s) }
+func (a *App) BoostOn() bool                { return !core.BoostOff() }
+func (a *App) SetBoost(on bool)             { core.SetBoost(on) }
 
 // StartLogin returns the code to show; the result arrives as a "login" event.
 func (a *App) StartLogin() (*core.DeviceCode, error) {
@@ -277,6 +279,7 @@ func (a *App) Play(version string, fabric bool) string {
 			core.RestoreMods(filepath.Join(core.GameDir(id), "mods"))
 			core.EnsureMods(filepath.Join(core.GameDir(id), "mods"), version, "fabric", "e4mc", "simple-voice-chat")
 			core.EnsureMenuMod(filepath.Join(core.GameDir(id), "mods"), version, "fabric")
+			core.EnsureBoost(ctx, filepath.Join(core.GameDir(id), "mods"), version, "fabric", a.emit)
 		}
 		core.SetLaunchMC(version)
 		if !fabric && core.HasMenuMod(version, "fabric") {
@@ -285,6 +288,7 @@ func (a *App) Play(version string, fabric bool) string {
 			if fid, err := core.InstallFabric(version); err == nil {
 				mods := filepath.Join(core.GameDir(version), "mods")
 				core.EnsureMenuMod(mods, version, "fabric")
+				core.EnsureBoost(ctx, mods, version, "fabric", a.emit)
 				core.MenuModsOnly(mods)
 				return core.LaunchIn(ctx, fid, core.GameDir(version), s, core.LoadSettings(), a.emit)
 			}
@@ -309,11 +313,13 @@ func (a *App) PlayInstance(instanceID string) string {
 				return err
 			}
 			core.EnsureMenuMod(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader)
+			core.EnsureBoost(ctx, filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, a.emit)
 		} else if in.Loader != "vanilla" {
 			a.emit("progress", map[string]any{"stage": "Adding world sharing & voice chat…", "done": 0, "total": 0})
 			core.RestoreMods(filepath.Join(core.InstanceDir(in.ID), "mods"))
 			core.EnsureMods(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, "e4mc", "simple-voice-chat")
 			core.EnsureMenuMod(filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader)
+			core.EnsureBoost(ctx, filepath.Join(core.InstanceDir(in.ID), "mods"), in.MC, in.Loader, a.emit)
 		}
 		core.SetLaunchMC(in.MC)
 		in.Played = time.Now().Unix()
@@ -322,6 +328,7 @@ func (a *App) PlayInstance(instanceID string) string {
 			if fid, err := core.InstallFabric(in.MC); err == nil {
 				mods := filepath.Join(core.InstanceDir(in.ID), "mods")
 				core.EnsureMenuMod(mods, in.MC, "fabric")
+				core.EnsureBoost(ctx, mods, in.MC, "fabric", a.emit)
 				core.MenuModsOnly(mods)
 				id = fid
 			}
