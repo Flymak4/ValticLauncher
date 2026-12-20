@@ -25,7 +25,7 @@ import (
 var boostFabric = []string{
 	"sodium", "sodium-extra", "lithium", "ferrite-core", "immediatelyfast", "entityculling",
 	"modernfix-mvus", "c2me-fabric", "scalablelux", "moreculling", "badoptimizations",
-	"particle-core", "obe", "gnetum", "tekst", "polydium", "krypton", "dynamic-fps",
+	"particle-core", "obe", "gnetum", "tekst", "krypton", "dynamic-fps",
 	"fastserverpings", "quick-pack", "debugify", "asynclogger", "language-reload", "fastquit",
 	"zfastnoise", "structure-layout-optimizer", "optipainting-reloaded", "windows-priority-boost",
 }
@@ -80,6 +80,7 @@ func EnsureBoost(ctx context.Context, dir, mc, loader string, emit Emit) {
 		slugs = append(append([]string{}, slugs...), "vulkanmod")
 	}
 	_ = os.MkdirAll(dir, 0o755)
+	purgeOneClient(dir)
 	idxPath := filepath.Join(dir, boostIndex)
 	idx := map[string]string{} // project -> file ("" = no build for this version)
 	if b, err := os.ReadFile(idxPath); err == nil {
@@ -145,6 +146,13 @@ func EnsureBoost(ctx context.Context, dir, mc, loader string, emit Emit) {
 		}
 		name := filepath.Base(f.Filename)
 		if download(f.URL, filepath.Join(dir, name), f.Hashes.Sha1) != nil {
+			return
+		}
+		if isOneClient(filepath.Join(dir, name)) {
+			_ = os.Remove(filepath.Join(dir, name))
+			mu.Lock()
+			idx[pid] = ""
+			mu.Unlock()
 			return
 		}
 		mu.Lock()
@@ -431,6 +439,9 @@ func fixBoostDeps(dir string, idx map[string]string, loader, lj, mc string) {
 
 // fetchByID finds a mod on Modrinth from its in-jar id (resourcefulconfig → resourceful-config …).
 func fetchByID(dir, id, lj, mc string) string {
+	if l := strings.ToLower(id); strings.Contains(l, "oneconfig") || strings.Contains(l, "polyfrost") {
+		return ""
+	}
 	cands := []string{id, strings.ReplaceAll(id, "_", "-")}
 	if id == "resourcefulconfig" {
 		cands = append([]string{"resourceful-config"}, cands...)
@@ -470,4 +481,43 @@ func fetchByID(dir, id, lj, mc string) string {
 		_ = os.Remove(filepath.Join(dir, name)) // wrong mod
 	}
 	return ""
+}
+
+// Valtic uses its own stack: nothing from OneClient/Polyfrost (OneConfig, Polydium …).
+func isOneClient(p string) bool {
+	for _, id := range jarModIDs(p) {
+		l := strings.ToLower(id)
+		if strings.Contains(l, "oneconfig") || strings.Contains(l, "polydium") || strings.Contains(l, "polyfrost") || strings.Contains(l, "oneclient") {
+			return true
+		}
+	}
+	return false
+}
+
+// purgeOneClient removes OneClient/Polyfrost jars that earlier Boost versions added.
+func purgeOneClient(dir string) {
+	idxPath := filepath.Join(dir, boostIndex)
+	b, err := os.ReadFile(idxPath)
+	if err != nil {
+		return
+	}
+	idx := map[string]string{}
+	_ = json.Unmarshal(b, &idx)
+	changed := false
+	for k, f := range idx {
+		if f == "" {
+			continue
+		}
+		for _, fp := range []string{filepath.Join(dir, f), filepath.Join(dir, f+offSuffix)} {
+			if _, err := os.Stat(fp); err == nil && isOneClient(fp) {
+				_ = os.Remove(fp)
+				idx[k] = ""
+				changed = true
+			}
+		}
+	}
+	if changed {
+		b, _ = json.Marshal(idx)
+		_ = os.WriteFile(idxPath, b, 0o644)
+	}
 }
