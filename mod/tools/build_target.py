@@ -25,6 +25,8 @@ def mc_code(v):
 
 
 def preprocess(text, mc):
+    gg = "GuiGraphicsExtractor" if mc >= 260100 else "GuiGraphics"   # GG_CLASS
+    text = re.sub(r"\bGG\b", gg, text)
     out, stack = [], []  # stack of (active_parent, taken, active)
     active = True
     for line in text.split("\n"):

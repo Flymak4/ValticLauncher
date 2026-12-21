@@ -4,14 +4,14 @@ import gg.valtic.menu.ValticScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.gui.screens.TitleScreen;
-//#if MC<260100
+//#if MC>=0
 import gg.valtic.menu.ValticHud;
-//#if MC>=12106
+//#if MC>=12106 || MC>=260100
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 //#else
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 //#endif
-//#if MC>=12111
+//#if MC>=12111 || MC>=260100
 import net.minecraft.resources.Identifier;
 //#elif MC>=12106
 import net.minecraft.resources.ResourceLocation;
@@ -21,8 +21,8 @@ import net.minecraft.resources.ResourceLocation;
 public class ValticMenuFabric implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-//#if MC<260100
-//#if MC>=12111
+//#if MC>=0
+//#if MC>=12111 || MC>=260100
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("valtic", "hud"), (g, t) -> ValticHud.render(g));
 //#elif MC>=12106
         HudElementRegistry.addLast(ResourceLocation.fromNamespaceAndPath("valtic", "hud"), (g, t) -> ValticHud.render(g));

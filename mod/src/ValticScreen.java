@@ -254,11 +254,19 @@ public class ValticScreen extends Screen {
         }
     }
 
+    private static java.lang.reflect.Method sdlMouse;
+
     /** Is a mouse button held right now? (0 left, 1 right) */
     static boolean mouseDown(int button) {
         try {
 //#if MC>=260300
-            return false;
+            if (sdlMouse == null) {
+                for (java.lang.reflect.Method m : Class.forName("org.lwjgl.sdl.SDLMouse").getMethods())
+                    if (m.getName().equals("SDL_GetMouseState") && m.getParameterCount() == 2
+                            && m.getParameterTypes()[0] == java.nio.FloatBuffer.class) { sdlMouse = m; break; }
+            }
+            int mask = ((Number) sdlMouse.invoke(null, org.lwjgl.BufferUtils.createFloatBuffer(1), org.lwjgl.BufferUtils.createFloatBuffer(1))).intValue();
+            return (mask & (button == 0 ? 1 : 4)) != 0;   // SDL_BUTTON_LMASK / RMASK
 //#elif MC>=12109
             return org.lwjgl.glfw.GLFW.glfwGetMouseButton(Minecraft.getInstance().getWindow().handle(), button) == 1;
 //#else
@@ -298,11 +306,7 @@ public class ValticScreen extends Screen {
         voiceTick(mc);
         if (cur instanceof ValticScreen) return;   // it polls itself every frame
         if (rightShiftTapped() && cur == null && mc.level != null) {
-//#if MC<260100
             open(new ValticHudScreen());   // Valtic mods + friends
-//#else
-            open(new ValticScreen(true, null));
-//#endif
         }
     }
 

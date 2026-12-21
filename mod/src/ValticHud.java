@@ -3,17 +3,19 @@ package gg.valtic.menu;
 // Valtic HUD: FPS, keystrokes, CPS, armour, coordinates, ping, clock and speed, drawn by the
 // game every frame. Every element can be switched on/off, moved, resized and recoloured from
 // the Right Shift menu; settings live in config/valtic-hud.json.
-// Drawn on 1.20.1 to 1.21.11 (26.x keeps the old Right Shift friends screen for now).
+// Drawn on every version (GG is GuiGraphics, or GuiGraphicsExtractor on 26.x: build_target.py swaps it).
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.minecraft.client.Minecraft;
-//#if MC<260100
+//#if MC>=260100
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+//#else
 import net.minecraft.client.gui.GuiGraphics;
+//#endif
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
-//#endif
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -137,23 +139,22 @@ public final class ValticHud {
 
     public static int fps() { return fps; }
 
-//#if MC<260100
     // ------------------------------------------------------------ drawing
     /** Where each element was drawn last frame (gui px), for dragging in the editor. */
     public static final Map<String, int[]> bounds = new LinkedHashMap<>();
 
     /** HUD hook: draw every element that's switched on. */
-    public static void render(GuiGraphics g) {
+    public static void render(GG g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.options.hideGui) return;
-        if (mc.screen instanceof ValticHudScreen) return;   // the menu draws its own preview
+        if (screen() instanceof ValticHudScreen) return;   // the menu draws its own preview
         load();
         tick();
         drawAll(g, false, -1, -1, null);
     }
 
-    static void drawAll(GuiGraphics g, boolean editing, int mx, int my, String selected) {
-        int sw = g.guiWidth(), sh = g.guiHeight();
+    static void drawAll(GG g, boolean editing, int mx, int my, String selected) {
+        int sw = guiW(), sh = guiH();
         for (String id : IDS) {
             Mod m = mods.get(id);
             if (m == null || (!m.on && !editing)) continue;
@@ -175,8 +176,8 @@ public final class ValticHud {
         }
     }
 
-    private static void push(GuiGraphics g, int x, int y, float s) {
-//#if MC>=12106
+    private static void push(GG g, int x, int y, float s) {
+//#if MC>=12106 || MC>=260100
         g.pose().pushMatrix();
         g.pose().translate(x, y);
         g.pose().scale(s, s);
@@ -187,28 +188,28 @@ public final class ValticHud {
 //#endif
     }
 
-    private static void pop(GuiGraphics g) {
-//#if MC>=12106
+    private static void pop(GG g) {
+//#if MC>=12106 || MC>=260100
         g.pose().popMatrix();
 //#else
         g.pose().popPose();
 //#endif
     }
 
-    private static void box(GuiGraphics g, int w, int h, boolean bg) {
+    private static void box(GG g, int w, int h, boolean bg) {
         if (!bg) return;
         g.fill(0, 0, w, h, 0x8C0B0F1A);
         g.fill(0, 0, w, 1, 0x30FFFFFF);
     }
 
-    private static void str(GuiGraphics g, String s, int x, int y, int col) {
-        g.drawString(Minecraft.getInstance().font, s, x, y, col, true);
+    private static void str(GG g, String s, int x, int y, int col) {
+        text(g, s, x, y, col, true);
     }
 
     private static int tw(String s) { return Minecraft.getInstance().font.width(s); }
 
     /** Draws one element at (x,y); returns its unscaled size. */
-    static int[] draw(GuiGraphics g, String id, Mod m, int x, int y) {
+    static int[] draw(GG g, String id, Mod m, int x, int y) {
         Minecraft mc = Minecraft.getInstance();
         int col = COLORS[Math.floorMod(m.color, COLORS.length)];
         int w = 60, h = 14;
@@ -222,7 +223,7 @@ public final class ValticHud {
                     h = 24;
                     box(g, w, h, m.bg);
                     g.fill(0, 0, 2, h, fc);
-//#if MC>=12106
+//#if MC>=12106 || MC>=260100
                     g.pose().pushMatrix();
                     g.pose().translate(7, 4);
                     g.pose().scale(2f, 2f);
@@ -269,7 +270,12 @@ public final class ValticHud {
                             g.fill(3, yy + 2, 17, yy + 16, 0x22FFFFFF);
                             continue;
                         }
+//#if MC>=260100
+                        String nm = st.getHoverName().getString();
+                        str(g, nm.isEmpty() ? "?" : nm.substring(0, 1), 6, yy + 5, col);
+//#else
                         g.renderItem(st, 2, yy);
+//#endif
                         if (st.isDamageableItem()) {
                             int left = st.getMaxDamage() - st.getDamageValue();
                             float pct = left / (float) Math.max(1, st.getMaxDamage());
@@ -328,10 +334,10 @@ public final class ValticHud {
         return new int[]{w, h};
     }
 
-    private static void key(GuiGraphics g, String label, int x, int y, int w, int h, boolean down, int col) {
+    private static void key(GG g, String label, int x, int y, int w, int h, boolean down, int col) {
         g.fill(x, y, x + w, y + h, down ? 0xCCF1F3FA : 0x8C0B0F1A);
         int c = down ? 0xFF0B0F1A : col;
-        g.drawString(Minecraft.getInstance().font, label, x + (w - tw(label)) / 2, y + (h - 8) / 2, c, !down);
+        text(g, label, x + (w - tw(label)) / 2, y + (h - 8) / 2, c, !down);
     }
 
     static String facing(float yaw) {
@@ -339,5 +345,25 @@ public final class ValticHud {
         int i = Math.floorMod(Math.round(yaw / 45f), 8);
         return "Facing " + d[i];
     }
+
+    static int guiW() { return Minecraft.getInstance().getWindow().getGuiScaledWidth(); }
+
+    static int guiH() { return Minecraft.getInstance().getWindow().getGuiScaledHeight(); }
+
+    /** Text on any version. */
+    static void text(GG g, String s, int x, int y, int col, boolean shadow) {
+//#if MC>=260100
+        g.text(Minecraft.getInstance().font, s, x, y, col);
+//#else
+        g.drawString(Minecraft.getInstance().font, s, x, y, col, shadow);
 //#endif
+    }
+
+    static net.minecraft.client.gui.screens.Screen screen() {
+//#if MC>=260200
+        return Minecraft.getInstance().gui.screen();
+//#else
+        return Minecraft.getInstance().screen;
+//#endif
+    }
 }

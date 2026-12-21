@@ -1,9 +1,12 @@
 package gg.valtic.menu;
 
-//#if MC<260100
 import com.google.gson.Gson;
 import net.minecraft.client.Minecraft;
+//#if MC>=260100
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+//#else
 import net.minecraft.client.gui.GuiGraphics;
+//#endif
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -64,15 +67,15 @@ public class ValticHudScreen extends Screen {
 
     private boolean in(int x, int y, int w, int h) { return mx >= x && my >= y && mx < x + w && my < y + h; }
 
-    private void str(GuiGraphics g, String s, int x, int y, int c) { g.drawString(font, s, x, y, c, false); }
+    private void str(GG g, String s, int x, int y, int c) { ValticHud.text(g, s, x, y, c, false); }
 
-    private void panel(GuiGraphics g, int x, int y, int w, int h) {
+    private void panel(GG g, int x, int y, int w, int h) {
         g.fill(x, y, x + w, y + h, 0xE00B0F1A);
         g.fill(x, y, x + w, y + 1, 0x40FFFFFF);
         g.fill(x, y + h - 1, x + w, y + h, 0x20FFFFFF);
     }
 
-    private boolean button(GuiGraphics g, int x, int y, int w, int h, String label, boolean primary) {
+    private boolean button(GG g, int x, int y, int w, int h, String label, boolean primary) {
         boolean hov = in(x, y, w, h);
         int bg = primary ? (hov ? 0xFF4F7BFF : 0xFF3B66F5) : (hov ? 0x40FFFFFF : 0x22FFFFFF);
         g.fill(x, y, x + w, y + h, bg);
@@ -80,16 +83,27 @@ public class ValticHudScreen extends Screen {
         return hov && click;
     }
 
-    private void toggle(GuiGraphics g, int x, int y, boolean on) {
+    private void toggle(GG g, int x, int y, boolean on) {
         g.fill(x, y, x + 18, y + 9, on ? 0xFF3B66F5 : 0x40FFFFFF);
         int kx = on ? x + 10 : x + 1;
         g.fill(kx, y + 1, kx + 7, y + 8, 0xFFFFFFFF);
     }
 
     // ---------------------------------------------------------------- frame
+//#if MC>=260400
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GG g) {
+        super.extractRenderState(g);
+        int mouseX = g.mouseX(), mouseY = g.mouseY();
+//#elif MC>=260100
+    @Override
+    public void extractRenderState(GG g, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
+//#else
+    @Override
+    public void render(GG g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
+//#endif
 //#if MC<12002
         g.fill(0, 0, width, height, 0x66000000);
 //#endif
@@ -217,7 +231,7 @@ public class ValticHudScreen extends Screen {
         if (button(g, px + pw - 70, by, 60, 16, "Done", false)) { onClose(); }
     }
 
-    private void renderEditor(GuiGraphics g, boolean down, boolean released) {
+    private void renderEditor(GG g, boolean down, boolean released) {
         ValticHud.drawAll(g, true, mx, my, sel);
         // start a drag
         if (click) {
@@ -277,6 +291,3 @@ public class ValticHudScreen extends Screen {
         }
     }
 }
-//#else
-//public final class ValticHudScreen {}
-//#endif
