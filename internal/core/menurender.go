@@ -476,7 +476,7 @@ func RenderMenu(d MenuData, w, h int, bgKey string, needBase bool) (*image.RGBA,
 	if d.Tab == "play" {
 		// bottom-left stack (built from the bottom up)
 		left, width := 14.0, 290.0
-		y := 720 - 38.0 - 166 - 8 // the continue card sits at the bottom of this column
+		y := 720 - 38.0 - 136 - 8 // the Singleplayer / Multiplayer card sits at the bottom of this column
 		// profile chip
 		y -= 42
 		c.glass(left, y, width, 42, 10, 0.82, 0.07)
@@ -567,38 +567,29 @@ func RenderMenu(d MenuData, w, h int, bgKey string, needBase bool) (*image.RGBA,
 			c.hit(left+width-8-56, y+9, 56, 26, 6, "join:"+hst.Addr, 0x1effffff)
 		}
 
-		// continue playing card
-		cw, chh := 290.0, 166.0
+		// Singleplayer / Multiplayer
+		cw, chh := 290.0, 136.0
 		cx, cy := 14.0, 720-38-chh
 		c.glass(cx, cy, cw, chh, 12, 0.82, 0.07)
-		c.text(cx+12, cy+10, "CONTINUE PLAYING", "inter-500", 10, hexc(0x7c849e, 1), 13, 10*0.08)
-		c.box(cx+12, cy+30, 40, 40, 9, hexc(0x2236cc, 1))
-		c.logoMark(cx+22, cy+40, 20, hexc(0xffffff, 1))
-		playAct := "worlds"
-		if d.Server != nil {
-			c.text(cx+62, cy+33, clip(c, d.Server.Name, "inter-600", 13, 210), "inter-600", 13, hexc(0xe9ecf5, 1), 17, 0)
-			c.circle(cx+65, cy+58, 3, hexc(0x3fcf6e, 1))
-			c.text(cx+72, cy+51, clip(c, d.Server.IP, "inter-400", 10, 200), "inter-400", 10, hexc(0x8a92ab, 1), 14, 0)
-			playAct = "join:" + d.Server.IP
-			c.hit(cx+6, cy+26, cw-12, 48, 8, playAct, 0x0dffffff)
-		} else {
-			c.text(cx+62, cy+33, "Your worlds", "inter-600", 13, hexc(0xe9ecf5, 1), 17, 0)
-			c.text(cx+62, cy+51, "Add a server in Servers", "inter-400", 10, hexc(0x8a92ab, 1), 14, 0)
-		}
-		c.box(cx+12, cy+82, cw-24, 40-6, 8, hexc(0x3a5bff, 1))
-		pl := "Play"
-		plw := c.measure(pl, "inter-600", 13, 0)
-		c.iconPlay(cx+cw/2-plw/2-14, cy+82+11, 12)
-		c.text(cx+cw/2-plw/2+4, cy+82, pl, "inter-600", 13, hexc(0xffffff, 1), 34, 0)
-		c.hit(cx+12, cy+82, cw-24, 34, 8, playAct, 0x1effffff)
-		// Worlds / Servers row
-		bw := (cw - 24 - 6) / 2
-		for k, b := range []struct{ l, a string }{{"Worlds", "worlds"}, {"Servers", "tab:servers"}} {
-			bx := cx + 12 + float64(k)*(bw+6)
-			c.box(bx, cy+122, bw, 30, 7, color.NRGBA{255, 255, 255, 13})
-			lw := c.measure(b.l, "inter-500", 11, 0)
-			c.text(bx+bw/2-lw/2, cy+122, b.l, "inter-500", 11, hexc(0xcfd4e3, 1), 30, 0)
-			c.hit(bx, cy+122, bw, 30, 7, b.a, 0x14ffffff)
+		for k, b := range []struct{ l, sub, a string }{
+			{"Singleplayer", "Your worlds", "worlds"},
+			{"Multiplayer", "Servers and friends' worlds", "servers_mc"},
+		} {
+			by := cy + 12 + float64(k)*60
+			if k == 0 {
+				c.box(cx+12, by, cw-24, 52, 9, hexc(0x3a5bff, 1))
+			} else {
+				c.box(cx+12, by, cw-24, 52, 9, color.NRGBA{255, 255, 255, 16})
+			}
+			c.box(cx+22, by+10, 32, 32, 8, color.NRGBA{255, 255, 255, 30})
+			if k == 0 {
+				c.iconPlay(cx+33, by+20, 12)
+			} else {
+				c.logoMark(cx+29, by+17, 18, hexc(0xffffff, 1))
+			}
+			c.text(cx+66, by+9, b.l, "inter-600", 14, hexc(0xffffff, 1), 18, 0)
+			c.text(cx+66, by+28, b.sub, "inter-400", 10, color.NRGBA{230, 234, 245, 170}, 14, 0)
+			c.hit(cx+12, by, cw-24, 52, 9, b.a, 0x1effffff)
 		}
 
 	} else if d.Tab == "wardrobe" {
