@@ -104,6 +104,7 @@ function tab(name) {
   if (name === 'versions') renderAll();
   if (name === 'mods') renderModsPage();
   if (name === 'wardrobe') openWardrobe();
+  if (name === 'settings' && window.renderSettings) renderSettings();
 }
 $$('#tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
 $('#moreBtn').onclick = () => $('#library').scrollIntoView({ behavior: 'smooth' });
@@ -570,5 +571,6 @@ async function init() {
   else { const v = want.slice(2); const g = st.groups.find(g => g.list.some(x => x.id === v)) || st.groups[0]; if (g) selectVersion(g, v); }
   if (m.status !== 'fulfilled') showErr('Couldn\'t load the version list. Check your connection.');
 }
+window.VL = { st, toast, esc };
 window.addEventListener('DOMContentLoaded', () => (window.go ? Promise.resolve() : new Promise(r => setTimeout(r, 200))).then(init));
 })();

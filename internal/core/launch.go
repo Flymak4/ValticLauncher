@@ -14,8 +14,17 @@ import (
 
 // Settings the player can change.
 type Settings struct {
-	MemoryMB int    `json:"memoryMB"`
-	JavaArgs string `json:"javaArgs"`
+	MemoryMB   int            `json:"memoryMB"`             // default for every instance
+	JavaArgs   string         `json:"javaArgs"`
+	InstMemory map[string]int `json:"instMemory,omitempty"` // per-instance overrides (instance id, or "v:<version>")
+}
+
+// For returns the settings for one instance: its own memory if it has one, else the default.
+func (s Settings) For(key string) Settings {
+	if mb := s.InstMemory[key]; mb >= 1024 {
+		s.MemoryMB = mb
+	}
+	return s
 }
 
 // GameDir is the per-version folder holding saves, mods and options.

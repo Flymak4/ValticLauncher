@@ -300,10 +300,10 @@ func (a *App) Play(version string, fabric bool) string {
 				core.EnsureMenuMod(mods, version, "fabric")
 				core.EnsureBoost(ctx, mods, version, "fabric", a.emit)
 				core.MenuModsOnly(mods)
-				return core.LaunchIn(ctx, fid, core.GameDir(version), s, core.LoadSettings(), a.emit)
+				return core.LaunchIn(ctx, fid, core.GameDir(version), s, core.LoadSettings().For("v:"+version), a.emit)
 			}
 		}
-		return core.Launch(ctx, id, s, core.LoadSettings(), a.emit)
+		return core.Launch(ctx, id, s, core.LoadSettings().For("v:"+version), a.emit)
 	})
 }
 
@@ -343,7 +343,7 @@ func (a *App) PlayInstance(instanceID string) string {
 				id = fid
 			}
 		}
-		return core.LaunchIn(ctx, id, core.InstanceDir(in.ID), s, core.LoadSettings(), a.emit)
+		return core.LaunchIn(ctx, id, core.InstanceDir(in.ID), s, core.LoadSettings().For(in.ID), a.emit)
 	})
 }
 
@@ -404,6 +404,8 @@ func (a *App) CreateInstance(name, mc, loader, icon, color string) (*core.Instan
 func (a *App) UpdateInstance(in core.Instance) error { return core.UpdateInstance(in) }
 func (a *App) DeleteInstance(id string) error        { return core.DeleteInstance(id) }
 func (a *App) InstalledMods(id string) []string      { return core.InstalledMods(id) }
+func (a *App) OpenDataFolder() { _ = exec.Command("explorer", core.DataDir()).Start() }
+
 func (a *App) OpenInstanceFolder(id string) {
 	_ = exec.Command("explorer", core.InstanceDir(id)).Start()
 }

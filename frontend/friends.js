@@ -2,6 +2,18 @@
 (() => {
 const $ = (s, r = document) => r.querySelector(s);
 const go = () => window.go.main.App;
+// chosen input/output devices (Settings > Voice)
+function micConstraints() {
+  const c = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  try { const id = localStorage.getItem('micId'); if (id) c.deviceId = { ideal: id }; } catch (e) {}
+  return c;
+}
+function speakerId() { try { return localStorage.getItem('spkId') || ''; } catch (e) { return ''; } }
+function mkAC() {
+  const ac = new AudioContext();
+  const id = speakerId(); if (id && ac.setSinkId) ac.setSinkId(id).catch(() => {});
+  return ac;
+}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const head = u => 'https://mc-heads.net/avatar/' + encodeURIComponent(u || 'MHF_Steve') + '/40';
 const F = { open: false, tab: 'friends', state: null, groups: [], chat: null, last: 0, timer: 0, ctimer: 0, me: '' };
@@ -192,7 +204,7 @@ const CALL = {
   async mic() {
     if (this.stream) return this.stream;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(), video: false });
     } catch (e) { toast('Couldn\'t use your microphone: ' + (e.message || e.name)); throw e; }
     this.stream.getAudioTracks().forEach(t => t.enabled = !this.muted);
     this.watch('me', this.stream);
@@ -235,7 +247,7 @@ const CALL = {
     let p = this.peers.get(id);
     if (p) return p;
     const pc = new RTCPeerConnection({ iceServers: ICE });
-    const audio = new Audio(); audio.autoplay = true; audio.muted = this.deaf;
+    const audio = new Audio(); audio.autoplay = true; audio.muted = this.deaf; if (speakerId() && audio.setSinkId) audio.setSinkId(speakerId()).catch(() => {});
     p = { pc, audio, id };
     this.stream.getTracks().forEach(t => pc.addTrack(t, this.stream));
     pc.ontrack = e => { audio.srcObject = e.streams[0]; audio.play().catch(() => {}); this.watch(id, e.streams[0]); };
@@ -321,7 +333,7 @@ const CALL = {
   levels: new Map(),
   watch(id, stream) {
     try {
-      this.ac = this.ac || new AudioContext();
+      this.ac = this.ac || mkAC();
       const an = this.ac.createAnalyser(); an.fftSize = 256;
       this.ac.createMediaStreamSource(stream).connect(an);
       this.levels.set(id, an);
@@ -380,7 +392,7 @@ const CALL = {
     if (!on) return;
     const beep = () => {
       try {
-        this.ac = this.ac || new AudioContext();
+        this.ac = this.ac || mkAC();
         [0, 0.25].forEach(d => {
           const o = this.ac.createOscillator(), g = this.ac.createGain();
           o.frequency.value = 660 + d * 400; g.gain.setValueAtTime(0.0001, this.ac.currentTime + d);
@@ -401,7 +413,7 @@ const PV = {
 
   async mic() {
     if (this.stream) return this.stream;
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(), video: false });
     this.stream.getAudioTracks().forEach(t => t.enabled = !this.muted);
     return this.stream;
   },
@@ -451,7 +463,7 @@ const PV = {
     this.stream.getTracks().forEach(t => pc.addTrack(t, this.stream));
     pc.ontrack = e => {
       audio.srcObject = e.streams[0]; audio.play().catch(() => {});
-      this.ac = this.ac || new AudioContext();
+      this.ac = this.ac || mkAC();
       const src = this.ac.createMediaStreamSource(e.streams[0]);
       p.gain = this.ac.createGain(); p.gain.gain.value = 0; p.pan = this.ac.createStereoPanner();
       src.connect(p.gain).connect(p.pan).connect(this.ac.destination);
@@ -601,5 +613,7 @@ function build() {
   go().HotkeyReady().then(ok => { F.hotkey = ok; render(); }).catch(() => {});
 }
 
+window.PV = PV;
+window.micConstraints = micConstraints;
 window.addEventListener('DOMContentLoaded', () => setTimeout(() => window.go && build(), 600));
 })();
