@@ -22,7 +22,9 @@ public class ValticMenuFabric implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
 //#if MC>=0
-//#if MC>=12111 || MC>=260100
+//#if MC>=260400
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("valtic", "hud"), g -> ValticHud.render(g));
+//#elif MC>=12111 || MC>=260100
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("valtic", "hud"), (g, t) -> ValticHud.render(g));
 //#elif MC>=12106
         HudElementRegistry.addLast(ResourceLocation.fromNamespaceAndPath("valtic", "hud"), (g, t) -> ValticHud.render(g));
