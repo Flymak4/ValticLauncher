@@ -484,7 +484,7 @@ func fixBoostDeps(dir string, idx map[string]string, loader, lj, mc string) {
 
 // fetchByID finds a mod on Modrinth from its in-jar id (resourcefulconfig → resourceful-config …).
 func fetchByID(dir, id, lj, mc string) string {
-	if l := strings.ToLower(id); strings.Contains(l, "oneconfig") || strings.Contains(l, "polyfrost") {
+	if l := strings.ToLower(id); strings.Contains(l, "oneconfig") || strings.Contains(l, "polyfrost") || strings.HasPrefix(l, "poly") {
 		return ""
 	}
 	cands := []string{id, strings.ReplaceAll(id, "_", "-")}
@@ -532,7 +532,7 @@ func fetchByID(dir, id, lj, mc string) string {
 func isOneClient(p string) bool {
 	for _, id := range jarModIDs(p) {
 		l := strings.ToLower(id)
-		if strings.Contains(l, "oneconfig") || strings.Contains(l, "polydium") || strings.Contains(l, "polyfrost") || strings.Contains(l, "oneclient") {
+		if strings.Contains(l, "oneconfig") || strings.Contains(l, "polydium") || strings.Contains(l, "polyfrost") || strings.Contains(l, "oneclient") || strings.HasPrefix(l, "poly") {
 			return true
 		}
 	}
