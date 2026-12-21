@@ -81,6 +81,18 @@ func bumpUILocked() {
 	mRev++
 	mCache = map[string][]byte{}
 	mLayouts = map[string]MenuLayout{}
+	if mLastW > 0 {
+		go menuPrewarm(mLastW, mLastH)
+	}
+}
+
+// mLastW/H: the game window size last asked for, so the next frame is drawn
+// before the game asks for it.
+var mLastW, mLastH int
+
+func menuPrewarm(w, h int) {
+	menuFrame(w, h, "base")
+	menuFrame(w, h, "ui")
 }
 
 // menuBumpBG forgets the background after the player picks a new one.
@@ -271,6 +283,9 @@ func registerMenuRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.Han
 	}))
 	mux.HandleFunc("/menu/layout", auth(func(w http.ResponseWriter, r *http.Request) {
 		w2, h2 := menuSize(r)
+		mmu.Lock()
+		mLastW, mLastH = w2, h2
+		mmu.Unlock()
 		_, lay := menuFrame(w2, h2, "base")
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(lay)

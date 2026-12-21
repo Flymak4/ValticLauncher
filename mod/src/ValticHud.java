@@ -1,6 +1,7 @@
 package gg.valtic.menu;
 
-// Valtic HUD: FPS, keystrokes, CPS, armour, coordinates, ping, clock and speed, drawn by the
+// Valtic HUD: FPS, keystrokes, CPS, armour, potions, item counter, combo, reach, coordinates,
+// compass, ping, server, clock, playtime, speed, saturation, memory and voice, drawn by the
 // game every frame. Every element can be switched on/off, moved, resized and recoloured from
 // the Right Shift menu; settings live in config/valtic-hud.json.
 // Drawn on every version (GG is GuiGraphics, or GuiGraphicsExtractor on 26.x: build_target.py swaps it).
@@ -14,13 +15,24 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiGraphics;
 //#endif
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.net.http.HttpResponse;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,8 +57,47 @@ public final class ValticHud {
         }
     }
 
-    public static final String[] IDS = {"fps", "keys", "cps", "armour", "coords", "ping", "clock", "speed"};
-    public static final String[] NAMES = {"FPS", "Keystrokes", "CPS", "Armour", "Coordinates", "Ping", "Clock", "Speed"};
+    // id, name, category, what it does. HUD elements can be moved and styled; the rest are switches.
+    public static final String[][] LIST = {
+            {"fps", "FPS", "HUD", "Frames per second"},
+            {"keys", "Keystrokes", "PvP", "WASD, mouse and space"},
+            {"cps", "CPS", "PvP", "Clicks per second"},
+            {"armour", "Armour Status", "PvP", "Armour durability"},
+            {"potions", "Potion Effects", "PvP", "Active effects and time"},
+            {"items", "Item Counter", "PvP", "Arrows, pearls, gaps, totems"},
+            {"combo", "Combo Counter", "PvP", "Hits in a row"},
+            {"reach", "Reach Display", "PvP", "Distance of your last hit"},
+            {"coords", "Coordinates", "HUD", "X Y Z and facing"},
+            {"direction", "Direction HUD", "HUD", "Compass bar"},
+            {"ping", "Ping", "HUD", "Server latency"},
+            {"server", "Server Address", "HUD", "Which server you're on"},
+            {"clock", "Clock", "HUD", "Real time"},
+            {"playtime", "Playtime", "HUD", "Time this session"},
+            {"speed", "Speed", "HUD", "Blocks per second"},
+            {"food", "Saturation", "HUD", "Hunger and saturation"},
+            {"memory", "Memory Usage", "HUD", "RAM the game is using"},
+            {"sprint", "Toggle Sprint", "Utility", "Always sprint when moving"},
+            {"zoom", "Zoom", "Utility", "Hold C to zoom in"},
+            {"bright", "Fullbright", "Utility", "See in the dark"},
+            {"badges", "Valtic Badges", "Utility", "V next to Valtic players in Tab"},
+            {"voicechat", "Valtic Voice", "Voice", "Proximity chat with Valtic players"},
+            {"mic", "Microphone", "Voice", "Mute or unmute yourself"},
+            {"voice", "Voice HUD", "Voice", "Shows voice status on screen"},
+    };
+    public static final String[] IDS = new String[LIST.length];
+    public static final String[] NAMES = new String[LIST.length];
+    static {
+        for (int i = 0; i < LIST.length; i++) { IDS[i] = LIST[i][0]; NAMES[i] = LIST[i][1]; }
+    }
+    static final Set<String> SWITCHES = new HashSet<>(java.util.Arrays.asList("sprint", "zoom", "bright", "badges", "voicechat", "mic"));
+
+    public static boolean isHud(String id) { return !SWITCHES.contains(id); }
+
+    static String[] info(String id) {
+        for (String[] r : LIST) if (r[0].equals(id)) return r;
+        return new String[]{id, id, "", ""};
+    }
+
     public static final int[] COLORS = {0xFFFFFFFF, 0xFF6FA0FF, 0xFF6BE38A, 0xFFFFC857, 0xFFFF7AB6, 0xFF5FE1F0};
     public static final String[] COLOR_NAMES = {"White", "Blue", "Green", "Gold", "Pink", "Cyan"};
 
@@ -63,6 +114,18 @@ public final class ValticHud {
         m.put("ping", new Mod(false, 0.006f, 0.07f));
         m.put("clock", new Mod(false, 0.93f, 0.01f));
         m.put("speed", new Mod(false, 0.006f, 0.27f));
+        m.put("potions", new Mod(false, 0.006f, 0.34f));
+        m.put("items", new Mod(false, 0.85f, 0.75f));
+        m.put("combo", new Mod(false, 0.45f, 0.60f));
+        m.put("reach", new Mod(false, 0.45f, 0.65f));
+        m.put("direction", new Mod(false, 0.42f, 0.01f));
+        m.put("server", new Mod(false, 0.006f, 0.48f));
+        m.put("playtime", new Mod(false, 0.93f, 0.06f));
+        m.put("food", new Mod(false, 0.006f, 0.53f));
+        m.put("memory", new Mod(false, 0.93f, 0.11f));
+        m.put("voice", new Mod(true, 0.006f, 0.92f));
+        for (String id : new String[]{"sprint", "zoom", "bright", "voicechat", "mic"}) m.put(id, new Mod(false, 0, 0));
+        m.put("badges", new Mod(true, 0, 0));
         return m;
     }
 
@@ -116,7 +179,29 @@ public final class ValticHud {
             fpsAt = now;
         }
         boolean l = ValticScreen.mouseDown(0), r = ValticScreen.mouseDown(1);
-        if (l && !wasL) clicksL[nL++ & 63] = now;
+        Minecraft mc0 = Minecraft.getInstance();
+        if (l && !wasL) {
+            clicksL[nL++ & 63] = now;
+            try {
+                HitResult hr = mc0.hitResult;
+                if (screen() == null && mc0.player != null && hr instanceof EntityHitResult) {
+                    reach = mc0.player.getEyePosition().distanceTo(hr.getLocation());
+                    reachAt = now;
+                    combo = now - comboAt > 3000 ? 1 : combo + 1;
+                    comboAt = now;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            if (mc0.player != null) {
+                int ht = mc0.player.hurtTime;
+                if (ht > 0 && lastHurt == 0) combo = 0;
+                lastHurt = ht;
+            }
+        } catch (Throwable ignored) {
+        }
+        features(now);
         if (r && !wasR) clicksR[nR++ & 63] = now;
         wasL = l;
         wasR = r;
@@ -128,6 +213,158 @@ public final class ValticHud {
             lastZ = z;
             speedAt = now;
         }
+    }
+
+    private static double reach;
+    private static long reachAt, comboAt, sessionStart = System.currentTimeMillis();
+    private static int combo, lastHurt;
+
+    // ------------------------------------------------------------ switches (toggle sprint, zoom, fullbright, badges)
+    private static boolean zooming, brightSet;
+    private static Object fovOrig, gammaOrig;
+    private static long badgeAt, playersAt;
+    private static volatile Set<String> valticNames = new HashSet<>();
+
+    static boolean on(String id) {
+        Mod m = mods.get(id);
+        return m != null && m.on;
+    }
+
+    /** Sets an option's value directly (lets zoom go past 30 FOV and fullbright past 100%). */
+    private static void setRaw(Object opt, Object v) {
+        try {
+            for (Class<?> c = opt.getClass(); c != null; c = c.getSuperclass())
+                for (Field f : c.getDeclaredFields())
+                    if (f.getType() == Object.class && !Modifier.isStatic(f.getModifiers()) && !Modifier.isFinal(f.getModifiers())) {
+                        f.setAccessible(true);
+                        f.set(opt, v);
+                        return;
+                    }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void features(long now) {
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            if (mc.player != null && on("sprint") && mc.options.keyUp.isDown() && !mc.player.isShiftKeyDown()
+                    && !mc.player.isUsingItem() && !mc.player.isSprinting()
+                    && (mc.player.getFoodData().getFoodLevel() > 6 || mc.player.getAbilities().mayfly))
+                mc.player.setSprinting(true);
+        } catch (Throwable ignored) {
+        }
+        try {
+            boolean want = on("zoom") && screen() == null && ValticScreen.keyDown(new int[]{67, 6});
+            if (want && !zooming) {
+                fovOrig = mc.options.fov().get();
+                setRaw(mc.options.fov(), Integer.valueOf(15));
+                zooming = true;
+            } else if (!want && zooming) {
+                setRaw(mc.options.fov(), fovOrig);
+                zooming = false;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (on("bright") && !brightSet) {
+                gammaOrig = mc.options.gamma().get();
+                setRaw(mc.options.gamma(), Double.valueOf(15.0));
+                brightSet = true;
+            } else if (!on("bright") && brightSet) {
+                setRaw(mc.options.gamma(), gammaOrig);
+                brightSet = false;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (now - badgeAt > 1000) {
+            badgeAt = now;
+            badges(now);
+        }
+        VoiceState.poll();
+    }
+
+    static final String BADGE = "\uE9A1";
+
+    static String profName(com.mojang.authlib.GameProfile p) {
+//#if MC>=12109
+        return p.name();
+//#else
+        return p.getName();
+//#endif
+    }
+
+    /** Puts the Valtic V next to everyone on this server who plays through Valtic. */
+    private static void badges(long now) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getConnection() == null || mc.player == null) return;
+        if (on("badges") && now - playersAt > 5000 && Bridge.available()) {
+            playersAt = now;
+            Thread t = new Thread(() -> {
+                HttpResponse<String> r = Bridge.get("/valtic/players");
+                if (r == null || r.statusCode() != 200) return;
+                try {
+                    Names n = new Gson().fromJson(r.body(), Names.class);
+                    Set<String> s = new HashSet<>();
+                    if (n != null && n.names != null) for (String x : n.names) s.add(x.toLowerCase());
+                    valticNames = s;
+                } catch (Throwable ignored) {
+                }
+            }, "valtic-players");
+            t.setDaemon(true);
+            t.start();
+        }
+        try {
+            String me = profName(mc.player.getGameProfile()).toLowerCase();
+            Set<String> names = valticNames;
+            boolean show = on("badges");
+            for (PlayerInfo pi : mc.getConnection().getOnlinePlayers()) {
+                String n = profName(pi.getProfile());
+                Component cur = pi.getTabListDisplayName();
+                boolean has = cur != null && cur.getString().startsWith(BADGE);
+                boolean want = show && (n.toLowerCase().equals(me) || names.contains(n.toLowerCase()));
+                if (want && !has) {
+                    MutableComponent nc = Component.literal(BADGE + " ");
+                    nc.append(cur != null ? cur : Component.literal(n));
+                    pi.setTabListDisplayName(nc);
+                } else if (!want && has && !cur.getSiblings().isEmpty()) {
+                    Component inner = cur.getSiblings().get(0);
+                    pi.setTabListDisplayName(inner.getString().equals(n) ? null : inner);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static final class Names { List<String> names; }
+
+    /** Valtic Voice state from the launcher. */
+    static final class VoiceState {
+        boolean on = true, muted;
+        int near;
+        static volatile VoiceState cur = new VoiceState();
+        private static long at;
+
+        static void poll() {
+            long now = System.currentTimeMillis();
+            if (now - at < 1500 || !Bridge.available()) return;
+            at = now;
+            Thread t = new Thread(() -> {
+                HttpResponse<String> r = Bridge.get("/voice/state");
+                if (r == null || r.statusCode() != 200) return;
+                try {
+                    VoiceState v = new Gson().fromJson(r.body(), VoiceState.class);
+                    if (v != null) cur = v;
+                } catch (Throwable ignored) {
+                }
+            }, "valtic-voice");
+            t.setDaemon(true);
+            t.start();
+        }
+    }
+
+    static String roman(int n) {
+        String[] r = {"", "", " II", " III", " IV", " V", " VI", " VII", " VIII", " IX", " X"};
+        return n < r.length ? r[n] : " " + n;
     }
 
     static int cps(long[] arr) {
@@ -156,6 +393,7 @@ public final class ValticHud {
     static void drawAll(GG g, boolean editing, int mx, int my, String selected) {
         int sw = guiW(), sh = guiH();
         for (String id : IDS) {
+            if (!isHud(id)) continue;
             Mod m = mods.get(id);
             if (m == null || (!m.on && !editing)) continue;
             if (!m.on) continue;
@@ -323,6 +561,140 @@ public final class ValticHud {
                     w = tw(s) + 10;
                     box(g, w, h, m.bg);
                     str(g, s, 5, 3, col);
+                    break;
+                }
+                case "potions": {
+                    List<String> lines = new ArrayList<>();
+                    if (mc.player != null) {
+                        for (MobEffectInstance e : mc.player.getActiveEffects()) {
+//#if MC>=12005
+                            String nm = e.getEffect().value().getDisplayName().getString();
+//#else
+                            String nm = e.getEffect().getDisplayName().getString();
+//#endif
+                            int d = e.getDuration() / 20;
+                            String tm = e.isInfiniteDuration() ? "**:**" : (d / 60) + ":" + String.format("%02d", d % 60);
+                            lines.add(nm + roman(e.getAmplifier() + 1) + "  " + tm);
+                        }
+                    }
+                    if (lines.isEmpty()) lines.add("No effects");
+                    w = 20;
+                    for (String l2 : lines) w = Math.max(w, tw(l2) + 12);
+                    h = lines.size() * 11 + 5;
+                    box(g, w, h, m.bg);
+                    for (int i = 0; i < lines.size(); i++) {
+                        String l2 = lines.get(i);
+                        int sp = l2.lastIndexOf("  ");
+                        g.fill(3, 5 + i * 11, 5, 11 + i * 11, col);
+                        str(g, l2.substring(0, Math.max(0, sp)), 8, 3 + i * 11, col);
+                        if (sp > 0) str(g, l2.substring(sp), 8 + tw(l2.substring(0, sp)), 3 + i * 11, 0xFF9AA4BF);
+                        else str(g, l2, 8, 3 + i * 11, 0xFF9AA4BF);
+                    }
+                    break;
+                }
+                case "items": {
+                    int ar = 0, pe = 0, ga = 0, to = 0;
+                    if (mc.player != null) {
+                        var inv = mc.player.getInventory();
+                        for (int i = 0; i < inv.getContainerSize(); i++) {
+                            ItemStack st = inv.getItem(i);
+                            if (st.isEmpty()) continue;
+                            if (st.is(Items.ARROW) || st.is(Items.SPECTRAL_ARROW) || st.is(Items.TIPPED_ARROW)) ar += st.getCount();
+                            else if (st.is(Items.ENDER_PEARL)) pe += st.getCount();
+                            else if (st.is(Items.GOLDEN_APPLE) || st.is(Items.ENCHANTED_GOLDEN_APPLE)) ga += st.getCount();
+                            else if (st.is(Items.TOTEM_OF_UNDYING)) to += st.getCount();
+                        }
+                    }
+                    String[] ls = {"Arrows " + ar, "Pearls " + pe, "Gapples " + ga, "Totems " + to};
+                    w = 20;
+                    for (String l2 : ls) w = Math.max(w, tw(l2) + 12);
+                    h = 4 * 11 + 5;
+                    box(g, w, h, m.bg);
+                    int[] dots = {0xFFE8E8E8, 0xFF3FD6A8, 0xFFFFC857, 0xFFFFE27A};
+                    for (int i = 0; i < 4; i++) {
+                        g.fill(3, 5 + i * 11, 5, 11 + i * 11, dots[i]);
+                        str(g, ls[i], 8, 3 + i * 11, col);
+                    }
+                    break;
+                }
+                case "combo": {
+                    long now = System.currentTimeMillis();
+                    int c = now - comboAt > 3000 ? 0 : combo;
+                    String s = c + " Combo";
+                    w = tw(s) + 10;
+                    box(g, w, h, m.bg);
+                    str(g, s, 5, 3, c >= 3 ? 0xFFFFC857 : col);
+                    break;
+                }
+                case "reach": {
+                    long now = System.currentTimeMillis();
+                    String s = now - reachAt > 3000 ? "Reach -" : String.format("%.2f blocks", reach);
+                    w = tw(s) + 10;
+                    box(g, w, h, m.bg);
+                    str(g, s, 5, 3, col);
+                    break;
+                }
+                case "direction": {
+                    w = 150;
+                    h = 16;
+                    box(g, w, h, m.bg);
+                    float yaw = mc.player == null ? 0 : mc.player.getYRot();
+                    float head = ((yaw + 180) % 360 + 360) % 360;   // 0 = north
+                    String[] lab = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+                    for (int i = 0; i < 24; i++) {
+                        float deg = i * 15;
+                        float off = ((deg - head + 540) % 360) - 180;
+                        if (Math.abs(off) > 68) continue;
+                        int px = Math.round(w / 2f + off);
+                        if (i % 3 == 0) {
+                            String l2 = lab[i / 3];
+                            str(g, l2, px - tw(l2) / 2, 4, i == 0 ? 0xFFFF6B6B : col);
+                        } else {
+                            g.fill(px, 7, px + 1, 10, 0x80FFFFFF);
+                        }
+                    }
+                    g.fill(w / 2, 0, w / 2 + 1, 3, 0xFF6FA0FF);
+                    break;
+                }
+                case "server": {
+                    String s = mc.isLocalServer() || mc.getCurrentServer() == null ? "Singleplayer" : mc.getCurrentServer().ip;
+                    w = tw(s) + 10;
+                    box(g, w, h, m.bg);
+                    str(g, s, 5, 3, col);
+                    break;
+                }
+                case "playtime": {
+                    long sec = (System.currentTimeMillis() - sessionStart) / 1000;
+                    String s = String.format("Playtime %d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60);
+                    w = tw(s) + 10;
+                    box(g, w, h, m.bg);
+                    str(g, s, 5, 3, col);
+                    break;
+                }
+                case "food": {
+                    if (mc.player == null) break;
+                    String s = "Food " + mc.player.getFoodData().getFoodLevel() + "  Sat " + String.format("%.1f", mc.player.getFoodData().getSaturationLevel());
+                    w = tw(s) + 10;
+                    box(g, w, h, m.bg);
+                    str(g, s, 5, 3, col);
+                    break;
+                }
+                case "memory": {
+                    Runtime rt = Runtime.getRuntime();
+                    long used = (rt.totalMemory() - rt.freeMemory()) >> 20, max = rt.maxMemory() >> 20;
+                    String s = "Mem " + (used * 100 / Math.max(1, max)) + "%  " + used + "/" + max + " MB";
+                    w = tw(s) + 10;
+                    box(g, w, h, m.bg);
+                    str(g, s, 5, 3, col);
+                    break;
+                }
+                case "voice": {
+                    VoiceState v = VoiceState.cur;
+                    String s = !v.on ? "Voice off" : v.muted ? "Voice  ·  Mic muted" : "Voice  ·  " + v.near + " nearby";
+                    w = tw(s) + 16;
+                    box(g, w, h, m.bg);
+                    g.fill(5, 5, 9, 9, !v.on ? 0xFF5B6275 : v.muted ? 0xFFFF6B6B : 0xFF4ADE80);
+                    str(g, s, 12, 3, col);
                     break;
                 }
                 default:

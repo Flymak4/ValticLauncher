@@ -112,6 +112,8 @@ func (a *App) startup(ctx context.Context) {
 	})
 	core.OnBridgeAction("mute", func() { a.emit("call-action", "mute") })
 	core.OnBridgeAction("pvmute", func() { a.emit("pv-mute", true) })
+	core.OnBridgeAction("pvon", func() { a.emit("pv-set", true) })
+	core.OnBridgeAction("pvoff", func() { a.emit("pv-set", false) })
 	core.PvHook = a.emit
 	core.OnBridgeAction("hangup", func() { a.emit("call-action", "hangup") })
 	core.OnBridgeAction("accept", func() { a.emit("call-action", "accept") })
@@ -623,6 +625,9 @@ func (a *App) GroupMessages(gid string, after int64) ([]core.Message, error) {
 func (a *App) SendGroupMessage(gid, body string) string {
 	return errStr(core.SendGroupMessage(gid, body))
 }
+// PvReport tells the launcher Valtic Voice's state so the in-game menu can show it.
+func (a *App) PvReport(on, muted bool, near int) { core.PvReport(on, muted, near) }
+
 func (a *App) SendSignal(to, room, kind, payload string) string {
 	return errStr(core.SendSignal(to, room, kind, payload))
 }

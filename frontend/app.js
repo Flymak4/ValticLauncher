@@ -218,7 +218,7 @@ $('#patch').onchange = e => { const t = st.target; t.version = e.target.value; s
 $$('#loader button').forEach(b => b.onclick = () => { st.loader = b.dataset.l; $$('#loader button').forEach(x => x.classList.toggle('on', x === b)); store('loader', st.loader); refreshHero(); });
 $('#rend') && ($('#rend').value = localStorage.getItem('renderer') || 'ask');
 if ($('#rend')) $('#rend').onchange = e => { const v = e.target.value; v === 'ask' ? localStorage.removeItem('renderer') : localStorage.setItem('renderer', v); toast('Renderer: ' + e.target.selectedOptions[0].text); };
-if ($('#pvon')) { $('#pvon').checked = localStorage.getItem('pv') !== 'off'; $('#pvon').onchange = e => { localStorage.setItem('pv', e.target.checked ? 'on' : 'off'); toast(e.target.checked ? 'Valtic Voice on' : 'Valtic Voice off'); }; }
+if ($('#pvon')) { $('#pvon').checked = localStorage.getItem('pv') !== 'off'; $('#pvon').onchange = e => { localStorage.setItem('pv', e.target.checked ? 'on' : 'off'); toast(e.target.checked ? 'Valtic Voice on' : 'Valtic Voice off'); try { go().PvReport(e.target.checked, false, 0); } catch (x) {} }; }
 $('#boost').onchange = e => { go().SetBoost(e.target.checked); toast(e.target.checked ? 'Valtic Boost on: performance mods are added next launch.' : 'Valtic Boost off: its mods are removed next launch.'); };
 $('#mb').oninput = e => $('#mbv').textContent = (e.target.value / 1024).toFixed(1) + ' GB';
 $('#mb').onchange = e => { st.settings.memoryMB = +e.target.value; go().SaveSettings(st.settings); };

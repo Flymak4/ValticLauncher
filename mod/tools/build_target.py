@@ -78,6 +78,10 @@ def main():
     for name in sorted(os.listdir(os.path.join(ROOT, "src"))):
         if name.endswith(".java"):
             open(os.path.join(jdir, name), "w").write(preprocess(open(os.path.join(ROOT, "src", name)).read(), mc))
+    # assets: the Valtic V badge glyph for the tab list
+    adir = os.path.join(ROOT, "assets")
+    if os.path.isdir(adir):
+        shutil.copytree(adir, os.path.join(rdir, "assets"))
     # Valtic Boost's own in-game optimisations (mixins), for the versions they're written for
     boost = target in BOOST_TARGETS
     if boost:

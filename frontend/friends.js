@@ -425,6 +425,8 @@ const PV = {
     this.mix();
   },
 
+  report() { try { go().PvReport(this.on(), this.muted, this.peers.size); } catch (e) {} },
+
   dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); },
 
   // volume by distance (full within 4 blocks, silent at 48) and left/right by where they are
@@ -496,12 +498,14 @@ const PV = {
     [...this.peers.keys()].forEach(id => this.drop(id, true));
     if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
     this.server = ''; this.room = ''; this.others.clear();
+    this.report();
   },
 
   toggleMute() {
     this.muted = !this.muted;
     if (this.stream) this.stream.getAudioTracks().forEach(t => t.enabled = !this.muted);
     toast(this.muted ? 'Valtic Voice: mic off' : 'Valtic Voice: mic on');
+    this.report();
   },
 };
 
@@ -571,6 +575,14 @@ function build() {
   rt.EventsOn('pv-peers', d => PV.update(d));
   rt.EventsOn('pv-pos', p => { PV.pos = p; PV.mix(); });
   rt.EventsOn('pv-mute', () => PV.toggleMute());
+  rt.EventsOn('pv-set', on => {
+    try { localStorage.setItem('pv', on ? 'on' : 'off'); } catch (e) {}
+    if (!on) PV.stop();
+    const cb = document.querySelector('#pvon'); if (cb) cb.checked = on;
+    toast(on ? 'Valtic Voice on' : 'Valtic Voice off');
+    PV.report();
+  });
+  PV.report();
   rt.EventsOn('call-action', a => {
     if (a === 'mute') CALL.toggleMute();
     else if (a === 'hangup') CALL.hangup();

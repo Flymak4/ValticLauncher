@@ -115,7 +115,7 @@ public final class MenuClient {
                 }
             } catch (Exception ignored) {
             }
-            try { synchronized (WAKE) { WAKE.wait(400); } } catch (InterruptedException e) { return; }
+            try { synchronized (WAKE) { WAKE.wait(70); } } catch (InterruptedException e) { return; }
         }
     }
 

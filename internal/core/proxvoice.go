@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -42,7 +43,20 @@ var (
 	pvOnce  sync.Once
 	PvHook  func(event string, data any) // set by the app: sends events to the web view
 	pvShown string
+	pvNames []string // Minecraft names of Valtic players on the same server (for the tab list badge)
+
+	// Valtic Voice settings, reported by the web view so the game can show and change them
+	PvOn    = true
+	PvMuted bool
+	PvNear  int
 )
+
+// PvReport is called by the web view whenever Valtic Voice is switched on/off, muted or connects.
+func PvReport(on, muted bool, near int) {
+	pvMu.Lock()
+	PvOn, PvMuted, PvNear = on, muted, near
+	pvMu.Unlock()
+}
 
 func pvEmit(ev string, d any) {
 	if PvHook != nil {
@@ -62,6 +76,21 @@ func registerVoiceRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.Ha
 		pvOnce.Do(func() { go pvLoop() })
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	// who on this server uses Valtic (the game puts a V badge next to them in the tab list)
+	mux.HandleFunc("/valtic/players", auth(func(w http.ResponseWriter, r *http.Request) {
+		pvMu.Lock()
+		names := append([]string{}, pvNames...)
+		pvMu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"names": names})
+	}))
+	mux.HandleFunc("/voice/state", auth(func(w http.ResponseWriter, r *http.Request) {
+		pvMu.Lock()
+		st := map[string]any{"on": PvOn, "muted": PvMuted, "near": PvNear}
+		pvMu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(st)
+	}))
 }
 
 // pvLoop shares our position once a second and fetches who else is on the server.
@@ -79,6 +108,9 @@ func pvLoop() {
 					_ = rest("DELETE", "voice_pos?user_id=eq."+s.UserID, nil, nil, "return=minimal")
 				}
 				pvShown = ""
+				pvMu.Lock()
+				pvNames = nil
+				pvMu.Unlock()
 				pvEmit("pv-peers", map[string]any{"server": ""})
 			}
 			continue
@@ -95,6 +127,15 @@ func pvLoop() {
 			continue
 		}
 		pvShown = p.Server
+		names := make([]string, 0, len(peers))
+		for _, o := range peers {
+			if o.Prof.Name != "" {
+				names = append(names, o.Prof.Name)
+			}
+		}
+		pvMu.Lock()
+		pvNames = names
+		pvMu.Unlock()
 		pvEmit("pv-peers", map[string]any{"server": p.Server, "me": s.UserID, "peers": peers})
 	}
 }

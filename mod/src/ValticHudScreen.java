@@ -163,7 +163,7 @@ public class ValticHudScreen extends Screen {
 
         // mods in the middle
         int area = fx - 12;
-        int pw = Math.min(360, area - 12), ph = 214;
+        int pw = Math.min(430, area - 12), ph = Math.min(262, height - 12);
         int px = Math.max(6, (area - pw) / 2 + 6), py = Math.max(6, (height - ph) / 2);
         panel(g, px, py, pw, ph);
         g.fill(px + 10, py + 10, px + 13, py + 20, 0xFF3B66F5);
@@ -171,38 +171,74 @@ public class ValticHudScreen extends Screen {
         str(g, "Mods", px + 18 + font.width("VALTIC") + 6, py + 11, 0xFF8892AE);
         str(g, "Right Shift to close", px + pw - 10 - font.width("Right Shift to close"), py + 11, 0xFF5E6683);
 
-        int cols = 4, gap = 6, cw = (pw - 20 - gap * (cols - 1)) / cols, ch = 44;
-        for (int i = 0; i < ValticHud.IDS.length; i++) {
-            String id = ValticHud.IDS[i];
+        // category tabs
+        int tx = px + 10, tyy = py + 26;
+        for (String c : CATS) {
+            int w = font.width(c) + 14;
+            boolean act = c.equals(cat), hov = in(tx, tyy, w, 14);
+            g.fill(tx, tyy, tx + w, tyy + 14, act ? 0xFF3B66F5 : hov ? 0x30FFFFFF : 0x14FFFFFF);
+            str(g, c, tx + 7, tyy + 3, act ? 0xFFFFFFFF : 0xFFB4BCD3);
+            if (hov && click) { cat = c; page = 0; opt = null; }
+            tx += w + 4;
+        }
+
+        List<String> shown = new ArrayList<>();
+        for (String[] r : ValticHud.LIST) if (cat.equals("All") || r[2].equals(cat)) shown.add(r[0]);
+        int cols = 4, rows = 3, gap = 5, per = cols * rows;
+        int pages = Math.max(1, (shown.size() + per - 1) / per);
+        page = Math.min(page, pages - 1);
+        int cw = (pw - 20 - gap * (cols - 1)) / cols, ch = 40;
+        int gy = py + 46;
+        ValticHud.VoiceState vs = ValticHud.VoiceState.cur;
+        for (int k = 0; k < per && page * per + k < shown.size(); k++) {
+            String id = shown.get(page * per + k);
+            String[] inf = ValticHud.info(id);
             ValticHud.Mod m = ValticHud.mods.get(id);
-            int cx = px + 10 + (i % cols) * (cw + gap), cy = py + 30 + (i / cols) * (ch + gap);
+            boolean on = id.equals("voicechat") ? vs.on : id.equals("mic") ? vs.on && !vs.muted : m.on;
+            int cx = px + 10 + (k % cols) * (cw + gap), cy = gy + (k / cols) * (ch + gap);
             boolean hov = in(cx, cy, cw, ch);
             boolean isOpt = id.equals(opt);
             g.fill(cx, cy, cx + cw, cy + ch, isOpt ? 0x553B66F5 : hov ? 0x30FFFFFF : 0x1AFFFFFF);
-            if (m.on) g.fill(cx, cy, cx + 2, cy + ch, 0xFF3B66F5);
-            str(g, ValticHud.NAMES[i], cx + 7, cy + 7, 0xFFFFFFFF);
-            str(g, preview(id), cx + 7, cy + 18, 0xFF8892AE);
-            toggle(g, cx + 7, cy + ch - 13, m.on);
-            // settings dots
-            boolean cog = in(cx + cw - 16, cy + ch - 15, 12, 12);
-            for (int d = 0; d < 3; d++) g.fill(cx + cw - 14 + d * 4, cy + ch - 9, cx + cw - 12 + d * 4, cy + ch - 7, cog ? 0xFFFFFFFF : 0xFF8892AE);
+            if (on) g.fill(cx, cy, cx + 2, cy + ch, 0xFF3B66F5);
+            str(g, clip(inf[1], cw - 12), cx + 7, cy + 6, 0xFFFFFFFF);
+            str(g, clip(preview(id, vs), cw - 12), cx + 7, cy + 17, 0xFF8892AE);
+            toggle(g, cx + 7, cy + ch - 12, on);
+            boolean hud = ValticHud.isHud(id);
+            boolean cog = hud && in(cx + cw - 16, cy + ch - 15, 12, 12);
+            if (hud) for (int d = 0; d < 3; d++) g.fill(cx + cw - 14 + d * 4, cy + ch - 8, cx + cw - 12 + d * 4, cy + ch - 6, cog ? 0xFFFFFFFF : 0xFF8892AE);
             if (click && cog) {
                 opt = isOpt ? null : id;
                 m.on = true;
-            } else if (click && hov) {
-                m.on = !m.on;
                 ValticHud.save();
+            } else if (click && hov) {
+                if (id.equals("voicechat")) {
+                    Bridge.action(vs.on ? "pvoff" : "pvon");
+                    vs.on = !vs.on;
+                } else if (id.equals("mic")) {
+                    if (vs.on) { Bridge.action("pvmute"); vs.muted = !vs.muted; }
+                } else {
+                    m.on = !m.on;
+                    ValticHud.save();
+                }
             }
+        }
+        if (pages > 1) {
+            int ay = gy + rows * (ch + gap) - 2;
+            String pg = (page + 1) + " / " + pages;
+            int cxm = px + pw / 2;
+            if (button(g, cxm - 46, ay, 16, 12, "<", false)) page = (page + pages - 1) % pages;
+            str(g, pg, cxm - font.width(pg) / 2, ay + 2, 0xFFB4BCD3);
+            if (button(g, cxm + 30, ay, 16, 12, ">", false)) page = (page + 1) % pages;
         }
 
         // settings for one element
-        int oy = py + 30 + 2 * (ch + gap) + 2;
+        int oy = gy + rows * (ch + gap) + 14;
         g.fill(px + 10, oy, px + pw - 10, oy + 1, 0x20FFFFFF);
         if (opt != null) {
             ValticHud.Mod m = ValticHud.mods.get(opt);
-            String name = ValticHud.NAMES[java.util.Arrays.asList(ValticHud.IDS).indexOf(opt)];
-            str(g, name, px + 12, oy + 10, 0xFFFFFFFF);
-            int bx = px + 12 + font.width(name) + 12;
+            String name = ValticHud.info(opt)[1];
+            str(g, clip(name, 80), px + 12, oy + 10, 0xFFFFFFFF);
+            int bx = px + 12 + Math.min(80, font.width(name)) + 10;
             str(g, "Size", bx, oy + 10, 0xFF8892AE);
             bx += font.width("Size") + 6;
             if (button(g, bx, oy + 6, 14, 15, "-", false)) { m.scale = Math.max(0.5f, m.scale - 0.1f); ValticHud.save(); }
@@ -222,14 +258,18 @@ public class ValticHudScreen extends Screen {
                 g.fill(bx + 2, oy + 19, bx + 54, oy + 20, col);
             }
         } else {
-            str(g, "Click a box to switch it on or off, or the dots for size and colour.", px + 12, oy + 10, 0xFF6E7690);
+            str(g, clip("Click a box to switch it on or off. Dots: size and colour. Edit layout: move them.", pw - 24), px + 12, oy + 10, 0xFF6E7690);
         }
 
-        int by = py + ph - 26;
+        int by = py + ph - 24;
         if (button(g, px + 10, by, 110, 16, "Edit HUD layout", true)) { editing = true; opt = null; }
         if (button(g, px + 126, by, 60, 16, "Reset", false)) { ValticHud.mods = ValticHud.defaults(); ValticHud.save(); }
         if (button(g, px + pw - 70, by, 60, 16, "Done", false)) { onClose(); }
     }
+
+    private static final String[] CATS = {"All", "HUD", "PvP", "Utility", "Voice"};
+    private static String cat = "All";
+    private static int page;
 
     private void renderEditor(GG g, boolean down, boolean released) {
         ValticHud.drawAll(g, true, mx, my, sel);
@@ -237,6 +277,7 @@ public class ValticHudScreen extends Screen {
         if (click) {
             sel = null;
             for (String id : ValticHud.IDS) {
+                if (!ValticHud.isHud(id)) continue;
                 int[] b = ValticHud.bounds.get(id);
                 ValticHud.Mod m = ValticHud.mods.get(id);
                 if (b != null && m.on && in(b[0], b[1], b[2], b[3])) {
@@ -276,18 +317,15 @@ public class ValticHudScreen extends Screen {
         return s + "…";
     }
 
-    private static String preview(String id) {
+    private static String preview(String id, ValticHud.VoiceState vs) {
         Minecraft mc = Minecraft.getInstance();
         switch (id) {
             case "fps": return ValticHud.fps() + " FPS";
-            case "keys": return "WASD + mouse";
-            case "cps": return "Clicks per sec";
-            case "armour": return "Durability";
             case "coords": return mc.player == null ? "X Y Z" : mc.player.getBlockX() + ", " + mc.player.getBlockY() + ", " + mc.player.getBlockZ();
-            case "ping": return "Server ping";
             case "clock": return java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
-            case "speed": return "Blocks per sec";
-            default: return "";
+            case "voicechat": return !vs.on ? "Off: nobody can hear you" : vs.near + " Valtic players nearby";
+            case "mic": return !vs.on ? "Valtic Voice is off" : vs.muted ? "Muted (or press V)" : "Live (V to mute)";
+            default: return ValticHud.info(id)[3];
         }
     }
 }
