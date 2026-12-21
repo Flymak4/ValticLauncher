@@ -1,5 +1,7 @@
 package gg.valtic.menu.boost;
 
+import gg.valtic.menu.BoostFlags;
+
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.components.DebugScreenOverlay;

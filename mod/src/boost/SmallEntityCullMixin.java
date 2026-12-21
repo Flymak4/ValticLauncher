@@ -1,5 +1,7 @@
 package gg.valtic.menu.boost;
 
+import gg.valtic.menu.BoostFlags;
+
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.world.entity.Entity;

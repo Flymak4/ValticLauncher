@@ -80,6 +80,8 @@ def main():
         bdir = os.path.join(jdir, "boost")
         os.makedirs(bdir)
         for name in os.listdir(os.path.join(ROOT, "src/boost")):
+            if not name.endswith("Mixin.java"):
+                continue  # only mixins may live in a mixin package (helpers go in mod/core)
             open(os.path.join(bdir, name), "w").write(preprocess(open(os.path.join(ROOT, "src/boost", name)).read(), mc))
         cfg = {"required": False, "minVersion": "0.8", "package": "gg.valtic.menu.boost",
                "compatibilityLevel": "JAVA_%d" % t["java"], "client": ["DebugOverlayMixin", "SmallEntityCullMixin"],
