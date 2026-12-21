@@ -307,6 +307,31 @@ func renderSocial(v socialView, w, h int) (*image.RGBA, MenuLayout) {
 }
 
 func registerSocialRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.HandlerFunc) {
+	// plain friend list for the game's own Right Shift menu (drawn by the mod, no pictures)
+	mux.HandleFunc("/social/friends", auth(func(w http.ResponseWriter, r *http.Request) {
+		type row struct {
+			ID     string `json:"id"`
+			Name   string `json:"name"`
+			Online bool   `json:"online"`
+			Where  string `json:"where"`
+			Unread int    `json:"unread"`
+		}
+		out := []row{}
+		for _, f := range menuFriends() {
+			where := "Offline"
+			if f.Online {
+				where = "Online"
+				if f.Server != "" {
+					where = "On " + f.Server
+				} else if f.Activity != "" {
+					where = f.Activity
+				}
+			}
+			out = append(out, row{f.ID, f.Name, f.Online, where, f.Unread})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"signedIn": FriendsSignedIn(), "friends": out})
+	}))
 	frame := func(r *http.Request) ([]byte, MenuLayout, int) {
 		w, h := menuSize(r)
 		v := socialData()

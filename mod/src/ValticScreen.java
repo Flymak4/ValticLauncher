@@ -254,6 +254,21 @@ public class ValticScreen extends Screen {
         }
     }
 
+    /** Is a mouse button held right now? (0 left, 1 right) */
+    static boolean mouseDown(int button) {
+        try {
+//#if MC>=260300
+            return false;
+//#elif MC>=12109
+            return org.lwjgl.glfw.GLFW.glfwGetMouseButton(Minecraft.getInstance().getWindow().handle(), button) == 1;
+//#else
+            return org.lwjgl.glfw.GLFW.glfwGetMouseButton(Minecraft.getInstance().getWindow().getWindow(), button) == 1;
+//#endif
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private static boolean rsHeld = true, rsOther = true;   // never counts as a tap on the first tick
 
     /** Right Shift tapped on its own (released with no other key pressed meanwhile). */
@@ -282,7 +297,13 @@ public class ValticScreen extends Screen {
 //#endif
         voiceTick(mc);
         if (cur instanceof ValticScreen) return;   // it polls itself every frame
-        if (rightShiftTapped() && cur == null && mc.level != null) open(new ValticScreen(true, null));
+        if (rightShiftTapped() && cur == null && mc.level != null) {
+//#if MC<260100
+            open(new ValticHudScreen());   // Valtic mods + friends
+//#else
+            open(new ValticScreen(true, null));
+//#endif
+        }
     }
 
     private static int voiceTicks;

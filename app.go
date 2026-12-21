@@ -803,6 +803,17 @@ func (a *App) InstalledContent(kind, target, world string) []string {
 }
 func (a *App) ListWorlds(target string) []string { return core.ListWorlds(target) }
 
+// ListContentFiles / RemoveContentFile back the Browse page's "Installed" view.
+func (a *App) ListContentFiles(kind, target, world string) []core.ContentFile {
+	return core.ListContentFiles(kind, target, world)
+}
+func (a *App) RemoveContentFile(kind, target, world, file string) string {
+	if err := core.RemoveContentFile(kind, target, world, file); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
 // SetCallState is called by the UI so the in-game menu can show the party.
 func (a *App) SetCallState(c core.CallState) { core.SetCallState(c) }
 

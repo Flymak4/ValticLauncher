@@ -284,3 +284,67 @@ func InstallContent(projectID, kind, target, world string) ([]string, error) {
 	}
 	return added, err
 }
+
+// ContentFile is one file in a mods / resource packs / shaders / data packs folder.
+type ContentFile struct {
+	File  string `json:"file"`
+	Name  string `json:"name"`
+	Boost bool   `json:"boost"` // added by Valtic Boost (comes back while Boost is on)
+}
+
+// ListContentFiles lists what's actually installed in that folder (anything, not only
+// what came from the Browse page), for the "Installed" view.
+func ListContentFiles(kind, target, world string) []ContentFile {
+	out := []ContentFile{}
+	t, err := ResolveTarget(target)
+	if err != nil {
+		return out
+	}
+	dir, err := contentFolder(t, kind, world)
+	if err != nil {
+		return out
+	}
+	boost := boostFiles(dir)
+	es, _ := os.ReadDir(dir)
+	for _, e := range es {
+		n := e.Name()
+		low := strings.ToLower(n)
+		if strings.HasPrefix(n, ".") || strings.HasSuffix(low, offSuffix) || strings.HasPrefix(low, "valtic-menu") {
+			continue
+		}
+		if !e.IsDir() && !strings.HasSuffix(low, ".jar") && !strings.HasSuffix(low, ".zip") {
+			continue
+		}
+		name := strings.TrimSuffix(strings.TrimSuffix(n, ".jar"), ".zip")
+		out = append(out, ContentFile{File: n, Name: name, Boost: boost[n]})
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out
+}
+
+// RemoveContentFile deletes one installed file from that folder.
+func RemoveContentFile(kind, target, world, file string) error {
+	if file == "" || strings.ContainsAny(file, `/\`) || file == "." || file == ".." {
+		return fmt.Errorf("bad file name")
+	}
+	t, err := ResolveTarget(target)
+	if err != nil {
+		return err
+	}
+	dir, err := contentFolder(t, kind, world)
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(dir, file)
+	if err := os.RemoveAll(p); err != nil {
+		return err
+	}
+	idx := readIndex(dir)
+	for id, f := range idx {
+		if f == file {
+			delete(idx, id)
+		}
+	}
+	writeIndex(dir, idx)
+	return nil
+}

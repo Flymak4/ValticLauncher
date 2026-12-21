@@ -371,8 +371,33 @@ function renderModsPage() {
 }
 $$('#kinds button').forEach(x => x.onclick = () => { st.browse.kind = x.dataset.k; renderModsPage(); });
 let mt; $('#mq').oninput = () => { clearTimeout(mt); mt = setTimeout(searchMods, 350); };
+$('#mInst').onchange = () => searchMods();
+// "Installed": everything already in this folder, hover to delete
+async function showInstalled() {
+  const b = st.browse, grid = $('#mgrid');
+  let files = []; try { files = await go().ListContentFiles(b.kind, b.target, b.world) || []; } catch (e) {}
+  const q = $('#mq').value.trim().toLowerCase();
+  files = files.filter(f => !q || f.name.toLowerCase().includes(q));
+  grid.innerHTML = '';
+  if (!files.length) { grid.innerHTML = `<p class="hint">No ${KINDS[b.kind]} installed here yet.</p>`; return; }
+  files.forEach(f => {
+    const d = document.createElement('div'); d.className = 'mod inst';
+    d.innerHTML = `<span class="noicon tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div><b>${esc(f.name)}</b><p>${esc(f.file)}</p>${f.boost ? '<small>Added by Valtic Boost · turn Boost off in settings to remove it</small>' : '<small>Installed</small>'}</div>
+      ${f.boost ? '' : '<button class="dl del"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>'}`;
+    const del = d.querySelector('.del');
+    if (del) del.onclick = async () => {
+      if (!del.classList.contains('sure')) { del.classList.add('sure'); del.lastChild.textContent = 'Click to confirm'; setTimeout(() => { if (del.isConnected) { del.classList.remove('sure'); del.lastChild.textContent = 'Delete'; } }, 3000); return; }
+      del.disabled = true;
+      const e = await go().RemoveContentFile(b.kind, b.target, b.world, f.file);
+      if (e) { toast(e); del.disabled = false; return; }
+      d.classList.add('gone'); setTimeout(() => d.remove(), 250); toast(f.name + ' deleted');
+    };
+    grid.append(d);
+  });
+}
 async function searchMods() {
   const b = st.browse; if (!b.target) return;
+  if ($('#mInst').checked) { if (b.kind === 'datapack' && !b.world) { $('#mgrid').innerHTML = ''; return; } return showInstalled(); }
   if (b.kind === 'datapack' && !b.world) { $('#mgrid').innerHTML = ''; return; }
   const grid = $('#mgrid'); grid.innerHTML = '<p class="hint">Searching Modrinth…</p>';
   const key = b.kind + b.target + b.world + $('#mq').value; searchMods.key = key;

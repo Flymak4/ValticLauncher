@@ -73,7 +73,9 @@ def main():
     for name in os.listdir(core):
         if name.endswith(".java"):
             shutil.copy(os.path.join(core, name), jdir)
-    open(os.path.join(jdir, "ValticScreen.java"), "w").write(preprocess(open(os.path.join(ROOT, "src/ValticScreen.java")).read(), mc))
+    for name in sorted(os.listdir(os.path.join(ROOT, "src"))):
+        if name.endswith(".java"):
+            open(os.path.join(jdir, name), "w").write(preprocess(open(os.path.join(ROOT, "src", name)).read(), mc))
     # Valtic Boost's own in-game optimisations (mixins), for the versions they're written for
     boost = target in BOOST_TARGETS
     if boost:

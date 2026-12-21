@@ -405,3 +405,17 @@ body.overlay #ringBox.on{left:8px;right:8px;width:auto;top:8px;bottom:auto}
 /* while Minecraft runs, the launcher stops animating so the game gets the whole GPU */
 body.gamerun *, body.gamerun *::before, body.gamerun *::after { animation-play-state: paused !important; transition: none !important; }
 body.gamerun video { display: none; }
+
+/* Browse: "Installed" tick and installed list */
+.instTick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);cursor:pointer;user-select:none;margin-left:10px}
+.instTick input{display:none}
+.instTick .tk{width:18px;height:18px;border-radius:6px;border:1.5px solid rgba(255,255,255,.25);display:grid;place-items:center;transition:.15s}
+.instTick input:checked+.tk{background:#3b66f5;border-color:#3b66f5}
+.instTick input:checked+.tk::after{content:'';width:9px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-1px) rotate(-45deg)}
+.instTick:has(input:checked){color:#fff}
+.mod.inst .tick{display:grid;place-items:center;background:rgba(59,102,245,.18)}
+.mod.inst .tick svg{width:26px;height:26px;fill:none;stroke:#6f9bff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.mod.inst .del{opacity:0;transform:translateX(6px);transition:.15s;background:rgba(255,80,80,.14);color:#ff8a8a;border-color:rgba(255,80,80,.3)}
+.mod.inst:hover .del,.mod.inst .del.sure{opacity:1;transform:none}
+.mod.inst .del.sure{background:#e5484d;color:#fff}
+.mod.inst.gone{opacity:0;transform:scale(.97);transition:.25s}

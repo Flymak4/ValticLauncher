@@ -422,6 +422,20 @@ func jarNeeds(p string) []string {
 // looked up on Modrinth; if it still can't be found the boost mod is switched off,
 // so a missing library can never stop the game from starting.
 func fixBoostDeps(dir string, idx map[string]string, loader, lj, mc string) {
+	// a boost mod built for a newer Java than this version runs on would stop the game
+	// (e.g. a 1.19 build of a mod tagged for 1.17.1 needing Java 17 on Java 16)
+	if v, err := LoadVersion(mc); err == nil && v.JavaVersion.MajorVersion > 0 {
+		for p, f := range idx {
+			if f == "" {
+				continue
+			}
+			fp := filepath.Join(dir, f)
+			if need := jarJavaMin(fp); need > v.JavaVersion.MajorVersion {
+				_ = os.Remove(fp)
+				idx[p] = ""
+			}
+		}
+	}
 	for round := 0; round < 3; round++ {
 		have := map[string]bool{}
 		es, _ := os.ReadDir(dir)
@@ -551,4 +565,54 @@ func purgeOneClient(dir string) {
 		b, _ = json.Marshal(idx)
 		_ = os.WriteFile(idxPath, b, 0o644)
 	}
+}
+
+var javaMinRe = regexp.MustCompile(`>=?\s*(\d+)`)
+
+// jarJavaMin is the lowest Java version a Fabric/Quilt mod says it needs (0 = any).
+func jarJavaMin(p string) int {
+	z, err := zip.OpenReader(p)
+	if err != nil {
+		return 0
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		if f.Name != "fabric.mod.json" {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return 0
+		}
+		b, _ := io.ReadAll(io.LimitReader(rc, 1<<20))
+		rc.Close()
+		var j struct {
+			Depends map[string]any `json:"depends"`
+		}
+		if json.Unmarshal(b, &j) != nil {
+			return 0
+		}
+		var specs []string
+		switch v := j.Depends["java"].(type) {
+		case string:
+			specs = []string{v}
+		case []any:
+			for _, x := range v {
+				if s, ok := x.(string); ok {
+					specs = append(specs, s)
+				}
+			}
+		}
+		low := 0
+		for _, s := range specs {
+			if m := javaMinRe.FindStringSubmatch(s); m != nil {
+				n, _ := strconv.Atoi(m[1])
+				if low == 0 || n < low {
+					low = n
+				}
+			}
+		}
+		return low
+	}
+	return 0
 }
