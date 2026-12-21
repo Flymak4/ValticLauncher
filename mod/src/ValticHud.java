@@ -383,7 +383,10 @@ public final class ValticHud {
     /** HUD hook: draw every element that's switched on. */
     public static void render(GG g) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui) return;
+        if (mc.player == null) return;
+//#if MC<260100
+        if (mc.options.hideGui) return;
+//#endif
         if (screen() instanceof ValticHudScreen) return;   // the menu draws its own preview
         load();
         tick();
