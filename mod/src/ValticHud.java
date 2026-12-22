@@ -308,7 +308,6 @@ public final class ValticHud {
         if (!on("zoom") || mc.player == null) zoomOn = false;
 
         if (zoomOn && !zooming) {
-            fovOrig = mc.options.fov().get();
             sensOrig = mc.options.sensitivity().get();
             zoomAmt = Math.max(1.5, z.zoom);
             zoomSlot = selectedSlot(mc);
@@ -328,26 +327,40 @@ public final class ValticHud {
             } else if (s >= 0) zoomSlot = s;
         }
 
-        long now = System.currentTimeMillis();
-        double dt = zoomAt == 0 ? 0.016 : Math.min(0.1, (now - zoomAt) / 1000.0);
-        zoomAt = now;
-        double target = zoomOn ? zoomAmt : 1;
-        zoomFactor = z.smooth ? zoomFactor + (target - zoomFactor) * Math.min(1, dt * 12) : target;
-
-        if (!zoomOn && Math.abs(zoomFactor - 1) < 0.02) {
-            setRaw(mc.options.fov(), fovOrig);
+        zoomTarget = zoomOn ? zoomAmt : 1;
+        zoomSmooth = z.smooth;
+        if (!zoomOn && Math.abs(zoomFactor - 1) < 0.01) {
             if (sensOrig != null) setRaw(mc.options.sensitivity(), sensOrig);
             zoomFactor = 1;
             zoomAt = 0;
             zooming = false;
             return;
         }
-        int base = fovOrig instanceof Integer ? (Integer) fovOrig : 70;
-        setRaw(mc.options.fov(), Integer.valueOf((int) Math.max(1, Math.round(base / zoomFactor))));
         if (sensOrig instanceof Double) {
             double sens = z.slowAim ? (Double) sensOrig * Math.pow(1 / zoomFactor, 0.4) : (Double) sensOrig;
             setRaw(mc.options.sensitivity(), Double.valueOf(sens));
         }
+    }
+
+    private static volatile double zoomTarget = 1;
+    private static volatile boolean zoomSmooth = true;
+
+    /**
+     * How much to divide the field of view by, eased every rendered frame (called from the
+     * FOV mixin), so zoom glides at full frame rate instead of stepping by whole degrees.
+     */
+    public static double zoomScale() {
+        if (!zooming && zoomFactor == 1) return 1;
+        long now = System.nanoTime();
+        double dt = zoomAt == 0 ? 0.016 : Math.min(0.1, (now - zoomAt) / 1e9);
+        zoomAt = now;
+        double t = zoomTarget;
+        if (zoomSmooth) {
+            // ease in log space so 2x->4x feels the same as 10x->20x
+            double a = Math.log(zoomFactor), b = Math.log(t);
+            zoomFactor = Math.exp(a + (b - a) * (1 - Math.exp(-dt * 14)));
+        } else zoomFactor = t;
+        return zoomFactor;
     }
 
     private static int selectedSlot(Minecraft mc) {
