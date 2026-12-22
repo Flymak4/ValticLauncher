@@ -437,11 +437,11 @@ const PV = {
     this.mix();
   },
 
-  // "in range" = close enough to hear each other (sound fades out at 48 blocks)
+  // "in range" = close enough to hear each other (sound fades out at 24 blocks)
   inRange() {
     const me = this.pos; if (!me) return 0;
     let n = 0;
-    for (const id of this.peers.keys()) { const o = this.others.get(id); if (o && o.dim === me.dim && this.dist(me, o) < 48) n++; }
+    for (const id of this.peers.keys()) { const o = this.others.get(id); if (o && o.dim === me.dim && this.dist(me, o) < 24) n++; }
     return n;
   },
   report() {
@@ -453,13 +453,13 @@ const PV = {
 
   dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); },
 
-  // volume by distance (full within 4 blocks, silent at 48) and left/right by where they are
+  // volume by distance (full within 4 blocks, silent at 24) and left/right by where they are
   mix() {
     const me = this.pos; if (!me) return;
     for (const [id, p] of this.peers) {
       const o = this.others.get(id); if (!o || !p.gain) continue;
       const d = this.dist(me, o);
-      const v = o.dim !== me.dim ? 0 : Math.max(0, Math.min(1, 1 - (d - 4) / 44));
+      const v = o.dim !== me.dim ? 0 : Math.max(0, Math.min(1, 1 - (d - 4) / 20));
       p.gain.gain.setTargetAtTime(v * v, this.ac.currentTime, 0.08);
       const yaw = me.yaw * Math.PI / 180, dx = o.x - me.x, dz = o.z - me.z, len = Math.hypot(dx, dz) || 1;
       const pan = (dx * -Math.cos(yaw) + dz * -Math.sin(yaw)) / len;
@@ -597,7 +597,7 @@ function build() {
   const rt = window.runtime;
   rt.EventsOn('signals', onSignals);
   rt.EventsOn('pv-peers', d => PV.update(d));
-  rt.EventsOn('pv-pos', p => { PV.pos = p; PV.mix(); });
+  rt.EventsOn('pv-pos', p => { PV.pos = p; PV.mix(); PV.report(); });
   rt.EventsOn('pv-mute', () => PV.toggleMute());
   rt.EventsOn('pv-set', on => {
     try { localStorage.setItem('pv', on ? 'on' : 'off'); } catch (e) {}

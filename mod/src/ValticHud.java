@@ -441,6 +441,10 @@ public final class ValticHud {
     }
 
     static final String BADGE = "\uE9A1";
+    static final String BADGE_OWNER = "\uE9A2";   // gold V: Valtic's owner
+
+    static String badgeFor(String name) { return "Flymak".equalsIgnoreCase(name) ? BADGE_OWNER : BADGE; }
+    static boolean hasBadge(Component c) { if (c == null) return false; String s = c.getString(); return s.startsWith(BADGE) || s.startsWith(BADGE_OWNER); }
 
     static String profName(com.mojang.authlib.GameProfile p) {
 //#if MC>=12109
@@ -477,10 +481,10 @@ public final class ValticHud {
             for (PlayerInfo pi : mc.getConnection().getOnlinePlayers()) {
                 String n = profName(pi.getProfile());
                 Component cur = pi.getTabListDisplayName();
-                boolean has = cur != null && cur.getString().startsWith(BADGE);
+                boolean has = hasBadge(cur);
                 boolean want = show && (n.toLowerCase().equals(me) || names.contains(n.toLowerCase()));
                 if (want && !has) {
-                    MutableComponent nc = Component.literal(BADGE + " ");
+                    MutableComponent nc = Component.literal(badgeFor(n) + " ");
                     nc.append(cur != null ? cur : Component.literal(n));
                     pi.setTabListDisplayName(nc);
                 } else if (!want && has && !cur.getSiblings().isEmpty()) {
@@ -496,12 +500,12 @@ public final class ValticHud {
 
     /** The name above a Valtic player's head, with the V in front (before any rank). Null = leave it. */
     public static Component badged(com.mojang.authlib.GameProfile p, Component cur) {
-        if (cur == null || p == null || !on("badges") || cur.getString().startsWith(BADGE)) return null;
+        if (cur == null || p == null || !on("badges") || hasBadge(cur)) return null;
         Minecraft mc = Minecraft.getInstance();
         String n = profName(p).toLowerCase();
         boolean me = mc.player != null && profName(mc.player.getGameProfile()).equalsIgnoreCase(n);
         if (!me && !valticNames.contains(n)) return null;
-        return Component.literal(BADGE + " ").append(cur);
+        return Component.literal(badgeFor(n) + " ").append(cur);
     }
 
     /** Valtic Voice state from the launcher. */
