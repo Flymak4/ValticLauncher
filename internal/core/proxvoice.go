@@ -1,6 +1,7 @@
 package core
 
 import (
+	"strings"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -43,6 +44,8 @@ var (
 	pvOnce  sync.Once
 	PvHook  func(event string, data any) // set by the app: sends events to the web view
 	pvShown string
+	pvTab   map[string]bool // names in our game's player list (same world/lobby)
+	pvTabAt time.Time
 	pvNames []string // Minecraft names of Valtic players on the same server (for the tab list badge)
 
 	// Valtic Voice settings, reported by the web view so the game can show and change them
@@ -83,6 +86,19 @@ func registerVoiceRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.Ha
 		pvMu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"names": names})
+	}))
+	// who is in the same world/lobby as us right now (the game's player list)
+	mux.HandleFunc("/voice/tab", auth(func(w http.ResponseWriter, r *http.Request) {
+		set := map[string]bool{}
+		for _, n := range strings.Split(r.URL.Query().Get("names"), ",") {
+			if n = strings.ToLower(strings.TrimSpace(n)); n != "" {
+				set[n] = true
+			}
+		}
+		pvMu.Lock()
+		pvTab, pvTabAt = set, time.Now()
+		pvMu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("/voice/state", auth(func(w http.ResponseWriter, r *http.Request) {
 		pvMu.Lock()
@@ -125,6 +141,20 @@ func pvLoop() {
 			url.QueryEscape(p.Server), s.UserID, url.QueryEscape(since))
 		if rest("GET", q, nil, &peers, "") != nil {
 			continue
+		}
+		// only people we can actually see in-game: on big networks (Hypixel) the same address
+		// is many separate lobbies with matching coordinates
+		pvMu.Lock()
+		tab, tabFresh := pvTab, time.Since(pvTabAt) < 10*time.Second
+		pvMu.Unlock()
+		if tabFresh && len(tab) > 0 {
+			kept := peers[:0]
+			for _, o := range peers {
+				if tab[strings.ToLower(o.Prof.Name)] {
+					kept = append(kept, o)
+				}
+			}
+			peers = kept
 		}
 		pvShown = p.Server
 		names := make([]string, 0, len(peers))

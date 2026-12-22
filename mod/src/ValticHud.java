@@ -291,7 +291,7 @@ public final class ValticHud {
     // ------------------------------------------------------------ switches (toggle sprint, zoom, fullbright, badges)
     private static boolean zooming, brightSet;
     private static Object fovOrig, gammaOrig;
-    private static long badgeAt, playersAt;
+    private static long badgeAt, playersAt, tabAt;
     private static volatile Set<String> valticNames = new HashSet<>();
 
     static boolean on(String id) {
@@ -539,6 +539,23 @@ public final class ValticHud {
             }, "valtic-players");
             t.setDaemon(true);
             t.start();
+        }
+        // tell the launcher who is actually in this world/lobby, so voice only links people who can see each other
+        if (now - tabAt > 3000 && Bridge.available()) {
+            tabAt = now;
+            try {
+                StringBuilder sb = new StringBuilder();
+                for (PlayerInfo pi : mc.getConnection().getOnlinePlayers()) {
+                    if (sb.length() > 6000) break;
+                    if (sb.length() > 0) sb.append(',');
+                    sb.append(profName(pi.getProfile()));
+                }
+                String q = "/voice/tab?names=" + java.net.URLEncoder.encode(sb.toString(), java.nio.charset.StandardCharsets.UTF_8);
+                Thread t = new Thread(() -> Bridge.get(q), "valtic-tab");
+                t.setDaemon(true);
+                t.start();
+            } catch (Throwable ignored) {
+            }
         }
         try {
             String me = profName(mc.player.getGameProfile()).toLowerCase();
