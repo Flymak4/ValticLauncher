@@ -106,6 +106,7 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 		st.MemoryMB = 4096
 	}
 	_ = os.MkdirAll(dir, 0o755)
+	removeSimpleVoiceChat(dir)
 	vars := map[string]string{
 		"auth_player_name": acc.Name, "auth_uuid": acc.UUID, "auth_access_token": acc.Token,
 		"auth_xuid": "", "clientid": "", "user_type": "msa", "version_name": id,
@@ -198,4 +199,20 @@ func redact(s, token string) string {
 		s = strings.ReplaceAll(s, token, "<token>")
 	}
 	return s
+}
+
+// removeSimpleVoiceChat takes Simple Voice Chat out of an instance: Valtic has its own
+// proximity voice chat, and the two would both grab the microphone.
+func removeSimpleVoiceChat(dir string) {
+	mods := filepath.Join(dir, "mods")
+	ents, err := os.ReadDir(mods)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		n := strings.ToLower(e.Name())
+		if strings.HasPrefix(n, "voicechat-") && strings.HasSuffix(n, ".jar") {
+			_ = os.Remove(filepath.Join(mods, e.Name()))
+		}
+	}
 }
