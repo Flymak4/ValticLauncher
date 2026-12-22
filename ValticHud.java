@@ -351,6 +351,32 @@ public final class ValticHud {
         }
         VoiceState.poll();
         Notices.poll();
+        Pos.send(now);
+    }
+
+    // ------------------------------------------------------------ position for Valtic Voice and the V badges
+    static final class Pos {
+        private static long at;
+        private static volatile boolean busy;
+
+        static void send(long now) {
+            Minecraft mc = Minecraft.getInstance();
+            if (now - at < 500 || busy || mc.player == null || mc.level == null || !Bridge.available()) return;
+            at = now;
+            net.minecraft.client.multiplayer.ServerData sd = mc.getCurrentServer();
+            if (sd == null || mc.isLocalServer()) return;
+            String srv = sd.ip.trim().toLowerCase();
+            if (srv.endsWith(":25565")) srv = srv.substring(0, srv.length() - 6);
+            String q = "/pos?srv=" + enc(srv) + "&dim=" + enc(String.valueOf(mc.level.dimension()))
+                    + "&x=" + mc.player.getX() + "&y=" + mc.player.getY() + "&z=" + mc.player.getZ()
+                    + "&yaw=" + mc.player.getYRot();
+            busy = true;
+            Thread t = new Thread(() -> { try { Bridge.get(q); } catch (Throwable ignored) {} finally { busy = false; } }, "valtic-pos");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        static String enc(String s) { return java.net.URLEncoder.encode(s, java.nio.charset.StandardCharsets.UTF_8); }
     }
 
     // ------------------------------------------------------------ notifications (messages, calls, friend requests)
@@ -467,6 +493,16 @@ public final class ValticHud {
     }
 
     static final class Names { List<String> names; }
+
+    /** The name above a Valtic player's head, with the V in front (before any rank). Null = leave it. */
+    public static Component badged(com.mojang.authlib.GameProfile p, Component cur) {
+        if (cur == null || p == null || !on("badges") || cur.getString().startsWith(BADGE)) return null;
+        Minecraft mc = Minecraft.getInstance();
+        String n = profName(p).toLowerCase();
+        boolean me = mc.player != null && profName(mc.player.getGameProfile()).equalsIgnoreCase(n);
+        if (!me && !valticNames.contains(n)) return null;
+        return Component.literal(BADGE + " ").append(cur);
+    }
 
     /** Valtic Voice state from the launcher. */
     static final class VoiceState {
