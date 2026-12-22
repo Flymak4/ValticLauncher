@@ -133,8 +133,10 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 		cmd.Env = append(cmd.Env, "VALTIC_BOOST=1")
 	}
 	SyncOptionsIn(dir)
+	SyncServersIn(dir)
 	BoostSettings(dir)
 	defer SyncOptionsOut(dir)
+	defer SyncServersOut(dir)
 	hideWindow(cmd)
 	if !BoostOff() {
 		boostPriority(cmd)
