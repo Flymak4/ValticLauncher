@@ -230,6 +230,22 @@ public class ValticScreen extends Screen {
     }
     static final int[] K_ENTER = {257, 40}, K_PAD_ENTER = {335, 88}, K_BACK = {259, 42}, K_LSHIFT = {340, 225}, K_RSHIFT = {344, 229};
 
+    // keys a hotkey can be set to, beyond letters/numbers/symbols: {glfw, SDL}
+    private static final int[][] SPECIAL = {{258, 43}, {280, 57}, {340, 225}, {344, 229}, {341, 224}, {345, 228}, {342, 226}, {346, 230},
+            {290, 58}, {291, 59}, {292, 60}, {293, 61}, {294, 62}, {295, 63}, {296, 64}, {297, 65}, {298, 66}, {299, 67}, {300, 68}, {301, 69},
+            {260, 73}, {261, 76}, {268, 74}, {269, 77}, {266, 75}, {267, 78}, {262, 79}, {263, 80}, {264, 81}, {265, 82}};
+    private static final String[] SPECIAL_NAMES = {"TAB", "CAPS", "L-SHIFT", "R-SHIFT", "L-CTRL", "R-CTRL", "L-ALT", "R-ALT",
+            "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+            "INSERT", "DELETE", "HOME", "END", "PG UP", "PG DOWN", "RIGHT", "LEFT", "DOWN", "UP"};
+
+    /** The key being held right now, for setting a hotkey: {glfw, SDL} plus its name, or null. */
+    static Object[] heldKey() {
+        for (int i = 0; i < SPECIAL.length; i++) if (keyDown(SPECIAL[i])) return new Object[]{SPECIAL[i], SPECIAL_NAMES[i]};
+        for (int[] k : KEYS) if (k[0] != 32 && keyDown(k)) return new Object[]{new int[]{k[0], k[1]}, String.valueOf((char) k[3] >= 'A' && (char) k[3] <= 'Z' ? (char) k[3] : (char) k[2]).toUpperCase()};
+        if (keyDown(new int[]{32, 44})) return new Object[]{new int[]{32, 44}, "SPACE"};
+        return null;
+    }
+
     private static java.lang.reflect.Method sdlKeys;
 
     /** Is this key held right now? k = {glfw key, SDL scancode}. */
@@ -281,7 +297,7 @@ public class ValticScreen extends Screen {
 
     /** Right Shift tapped on its own (released with no other key pressed meanwhile). */
     static boolean rightShiftTapped() {
-        boolean down = keyDown(K_RSHIFT);
+        boolean down = keyDown(ValticHud.key("menu"));
         boolean tapped = false;
         if (down) {
             if (!rsHeld) rsOther = false;
@@ -317,7 +333,7 @@ public class ValticScreen extends Screen {
     /** Valtic Voice: tell the launcher where we are on a server (5 times a second); V mutes. */
     private static void voiceTick(Minecraft mc) {
         try {
-            boolean v = keyDown(K_V);
+            boolean v = keyDown(ValticHud.key("mute"));
 //#if MC>=260200
             boolean free = mc.gui.screen() == null;
 //#else

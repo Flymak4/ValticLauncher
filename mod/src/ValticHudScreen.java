@@ -59,6 +59,7 @@ public class ValticHudScreen extends Screen {
 
     @Override
     public void onClose() {
+        listening = null;
         ValticHud.save();
         super.onClose();
     }
@@ -116,7 +117,7 @@ public class ValticHudScreen extends Screen {
         boolean released = !down && wasDown;
         wasDown = down;
         keysReady = true;
-        if (ValticScreen.rightShiftTapped()) { onClose(); return; }
+        if (ValticScreen.rightShiftTapped() && listening == null) { onClose(); return; }
         ValticHud.tick();
         refreshFriends();
         if (editing) {
@@ -185,7 +186,7 @@ public class ValticHudScreen extends Screen {
         }
 
         List<String> shown = new ArrayList<>();
-        for (String[] r : ValticHud.LIST) if (cat.equals("All") || r[2].equals(cat)) shown.add(r[0]);
+        if (!cat.equals("Hotkeys")) for (String[] r : ValticHud.LIST) if (cat.equals("All") || r[2].equals(cat)) shown.add(r[0]);
         int cols = 4, rows = 3, gap = 5, per = cols * rows;
         int pages = Math.max(1, (shown.size() + per - 1) / per);
         page = Math.min(page, pages - 1);
@@ -263,6 +264,8 @@ public class ValticHudScreen extends Screen {
             str(g, clip("Click a box to switch it on or off. Dots: size and colour. Edit layout: move them.", pw - 24), px + 12, oy + 10, 0xFF6E7690);
         }
 
+        if (cat.equals("Hotkeys")) drawHotkeys(g, px, py, pw);
+
         int by = py + ph - 24;
         if (button(g, px + 10, by, 110, 16, "Edit HUD layout", true)) { editing = true; opt = null; }
         if (button(g, px + 126, by, 46, 16, "Reset", false)) { ValticHud.mods = ValticHud.defaults(); ValticHud.save(); }
@@ -275,7 +278,35 @@ public class ValticHudScreen extends Screen {
         if (button(g, px + pw - 70, by, 60, 16, "Done", false)) { onClose(); }
     }
 
-    private static final String[] CATS = {"All", "HUD", "PvP", "Utility", "Voice"};
+    private static String listening;      // hotkey waiting for a key press
+    private static boolean waitRelease;   // the click that started listening must let go first
+
+    private void drawHotkeys(GG g, int px, int py, int pw) {
+        int y = py + 48;
+        g.fill(px + 10, py + 46, px + pw - 10, py + 47, 0x1AFFFFFF);
+        for (Object[] h : ValticHud.HOTKEYS) {
+            String id = (String) h[0];
+            boolean on = id.equals(listening);
+            g.fill(px + 10, y, px + pw - 10, y + 22, 0x14FFFFFF);
+            str(g, (String) h[1], px + 18, y + 7, 0xFFFFFFFF);
+            String label = on ? "Press a key..." : ValticHud.keyName(id);
+            int bw = Math.max(70, font.width(label) + 16), bx = px + pw - 18 - bw;
+            if (button(g, bx, y + 3, bw, 16, label, on)) { listening = on ? null : id; waitRelease = true; }
+            y += 26;
+        }
+        str(g, clip(listening != null ? "Press the key you want." : "Click a key to change it.", pw - 140), px + 18, y + 6, 0xFF6E7690);
+        if (button(g, px + pw - 88, y + 2, 70, 16, "Reset keys", false)) { ValticHud.resetKeys(); listening = null; }
+        if (listening != null) {
+            Object[] k = ValticScreen.heldKey();
+            if (k == null) { waitRelease = false; return; }
+            if (waitRelease) return;
+            int[] code = (int[]) k[0];
+            if (code[0] != 256) ValticHud.setKey(listening, code[0], code[1], (String) k[1]);
+            listening = null;
+        }
+    }
+
+    private static final String[] CATS = {"All", "HUD", "PvP", "Utility", "Voice", "Hotkeys"};
     private static String cat = "All";
     private static int page;
 

@@ -323,7 +323,7 @@ public final class ValticHud {
         } catch (Throwable ignored) {
         }
         try {
-            boolean want = on("zoom") && screen() == null && ValticScreen.keyDown(new int[]{67, 6});
+            boolean want = on("zoom") && screen() == null && ValticScreen.keyDown(key("zoom"));
             if (want && !zooming) {
                 fovOrig = mc.options.fov().get();
                 setRaw(mc.options.fov(), Integer.valueOf(15));
@@ -437,6 +437,72 @@ public final class ValticHud {
                 if ("call".equals(n.kind) && (now / 500) % 2 == 0) g.fill(x + w - 10, y + 6, x + w - 5, y + 11, 0xFF4ADE80);
                 y += h + 6;
             }
+        }
+    }
+
+    // ------------------------------------------------------------ hotkeys (Right Shift > Hotkeys)
+    /** {id, label, default glfw key, default SDL scancode, default name} */
+    static final Object[][] HOTKEYS = {
+            {"menu", "Open Valtic menu", 344, 229, "R-SHIFT"},
+            {"mute", "Mute voice chat", 86, 25, "V"},
+            {"zoom", "Zoom", 67, 6, "C"},
+    };
+    static final Map<String, int[]> keys = new LinkedHashMap<>();
+    static final Map<String, String> keyNames = new LinkedHashMap<>();
+
+    /** The key for an action, as {glfw key, SDL scancode}. */
+    public static int[] key(String id) {
+        loadKeys();
+        int[] k = keys.get(id);
+        if (k != null) return k;
+        for (Object[] h : HOTKEYS) if (h[0].equals(id)) return new int[]{(Integer) h[2], (Integer) h[3]};
+        return new int[]{-1, -1};
+    }
+
+    public static String keyName(String id) {
+        loadKeys();
+        String n = keyNames.get(id);
+        if (n != null) return n;
+        for (Object[] h : HOTKEYS) if (h[0].equals(id)) return (String) h[4];
+        return "?";
+    }
+
+    public static void setKey(String id, int glfw, int sdl, String name) {
+        keys.put(id, new int[]{glfw, sdl});
+        keyNames.put(id, name);
+        saveKeys();
+    }
+
+    public static void resetKeys() { keys.clear(); keyNames.clear(); saveKeys(); }
+
+    private static boolean keysLoaded;
+    private static File keysFile() { return new File(dir(), "hotkeys.json"); }
+
+    static final class KeyEntry { String id, name; int glfw, sdl; }
+
+    private static void loadKeys() {
+        if (keysLoaded) return;
+        keysLoaded = true;
+        try {
+            File f = keysFile();
+            if (!f.exists()) return;
+            KeyEntry[] es = new Gson().fromJson(new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8), KeyEntry[].class);
+            if (es != null) for (KeyEntry e : es) if (e != null && e.id != null) { keys.put(e.id, new int[]{e.glfw, e.sdl}); keyNames.put(e.id, e.name); }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void saveKeys() {
+        try {
+            List<KeyEntry> out = new ArrayList<>();
+            for (Map.Entry<String, int[]> e : keys.entrySet()) {
+                KeyEntry k = new KeyEntry(); k.id = e.getKey(); k.glfw = e.getValue()[0]; k.sdl = e.getValue()[1]; k.name = keyNames.get(e.getKey());
+                out.add(k);
+            }
+            File f = keysFile();
+            f.getParentFile().mkdirs();
+            java.nio.file.Files.write(f.toPath(), new Gson().toJson(out).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Throwable ignored) {
         }
     }
 
