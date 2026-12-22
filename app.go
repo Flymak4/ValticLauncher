@@ -39,6 +39,7 @@ func NewApp() *App { return &App{} }
 
 func (a *App) startup(ctx context.Context) {
 	core.DiscordLauncher()
+	go core.StartBridge() // a game left open across a launcher restart reconnects
 	a.ctx = ctx
 	a.session = core.LoadSession()
 	if a.session != nil {

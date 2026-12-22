@@ -58,14 +58,37 @@ func StartBridge() (int, string) {
 	if brPort != 0 {
 		return brPort, brToken
 	}
-	b := make([]byte, 16)
-	_, _ = rand.Read(b)
-	brToken = hex.EncodeToString(b)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, ""
+	// Reuse the last port and token, so a game that's still open when the launcher
+	// restarts (after an update, say) reconnects by itself instead of going silent.
+	var saved struct {
+		Port  int    `json:"port"`
+		Token string `json:"token"`
+	}
+	bp := filepath.Join(DataDir(), "bridge.json")
+	if b, err := os.ReadFile(bp); err == nil {
+		_ = json.Unmarshal(b, &saved)
+	}
+	var ln net.Listener
+	var err error
+	if saved.Port > 0 && saved.Token != "" {
+		if ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", saved.Port)); err == nil {
+			brToken = saved.Token
+		}
+	}
+	if ln == nil {
+		b := make([]byte, 16)
+		_, _ = rand.Read(b)
+		brToken = hex.EncodeToString(b)
+		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			return 0, ""
+		}
 	}
 	brPort = ln.Addr().(*net.TCPAddr).Port
+	saved.Port, saved.Token = brPort, brToken
+	if b, err := json.Marshal(saved); err == nil {
+		_ = os.MkdirAll(DataDir(), 0o755)
+		_ = os.WriteFile(bp, b, 0o600)
+	}
 	mux := http.NewServeMux()
 	auth := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {

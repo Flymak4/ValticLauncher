@@ -83,16 +83,17 @@ def main():
     if os.path.isdir(adir):
         shutil.copytree(adir, os.path.join(rdir, "assets"))
     # Valtic Boost's own in-game optimisations (mixins), for the versions they're written for
-    boost = target in BOOST_TARGETS
+    # Mixins: the V badge above Valtic players' heads goes into every version; Valtic Boost's
+    # own optimisations only into the versions they're written and checked for.
+    boost = True
+    names = ["NameTagMixin"] + (["DebugOverlayMixin", "SmallEntityCullMixin"] if target in BOOST_TARGETS else [])
     if boost:
         bdir = os.path.join(jdir, "boost")
         os.makedirs(bdir)
-        for name in os.listdir(os.path.join(ROOT, "src/boost")):
-            if not name.endswith("Mixin.java"):
-                continue  # only mixins may live in a mixin package (helpers go in mod/core)
-            open(os.path.join(bdir, name), "w").write(preprocess(open(os.path.join(ROOT, "src/boost", name)).read(), mc))
+        for name in names:
+            open(os.path.join(bdir, name + ".java"), "w").write(preprocess(open(os.path.join(ROOT, "src/boost", name + ".java")).read(), mc))
         cfg = {"required": False, "minVersion": "0.8", "package": "gg.valtic.menu.boost",
-               "compatibilityLevel": "JAVA_%d" % t["java"], "client": ["DebugOverlayMixin", "SmallEntityCullMixin", "NameTagMixin"],
+               "compatibilityLevel": "JAVA_%d" % t["java"], "client": names,
                "injectors": {"defaultRequire": 0}}
         if loader == "fabric" and obf:
             cfg["refmap"] = f"valtic-menu-{loader}-{target}-refmap.json"
