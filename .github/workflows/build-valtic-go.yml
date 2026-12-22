@@ -133,3 +133,6 @@ jobs:
         shell: bash
         run: |
           gh release create "build-${{ github.run_number }}" build/bin/ValticLauncher.exe --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Valtic Launcher build ${{ github.run_number }}" --notes "Automatic build from ${{ github.ref_name }}." --latest=false
+          # Fixed download link for the website: always the newest build
+          gh release view valtic-latest --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create valtic-latest --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Valtic Launcher (newest build)" --notes "Always the newest Valtic Launcher build. Download ValticLauncher.exe." --latest=false
+          gh release upload valtic-latest build/bin/ValticLauncher.exe --repo "${{ github.repository }}" --clobber
