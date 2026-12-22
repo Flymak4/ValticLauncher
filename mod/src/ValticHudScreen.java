@@ -206,7 +206,7 @@ public class ValticHudScreen extends Screen {
             str(g, clip(inf[1], cw - 12), cx + 7, cy + 6, 0xFFFFFFFF);
             str(g, clip(preview(id, vs), cw - 12), cx + 7, cy + 17, 0xFF8892AE);
             toggle(g, cx + 7, cy + ch - 12, on);
-            boolean hud = ValticHud.isHud(id);
+            boolean hud = ValticHud.isHud(id) || id.equals("zoom");
             boolean cog = hud && in(cx + cw - 16, cy + ch - 15, 12, 12);
             if (hud) for (int d = 0; d < 3; d++) g.fill(cx + cw - 14 + d * 4, cy + ch - 8, cx + cw - 12 + d * 4, cy + ch - 6, cog ? 0xFFFFFFFF : 0xFF8892AE);
             if (click && cog) {
@@ -237,7 +237,29 @@ public class ValticHudScreen extends Screen {
         // settings for one element
         int oy = gy + rows * (ch + gap) + 14;
         g.fill(px + 10, oy, px + pw - 10, oy + 1, 0x20FFFFFF);
-        if (opt != null) {
+        if ("zoom".equals(opt)) {
+            ValticHud.Mod m = ValticHud.mods.get(opt);
+            str(g, "Zoom", px + 12, oy + 10, 0xFFFFFFFF);
+            int bx = px + 12 + font.width("Zoom") + 10;
+            float[] lv = {2, 3, 4, 6, 8, 10, 15, 25, 50};
+            String amt = (m.zoom == Math.round(m.zoom) ? String.valueOf(Math.round(m.zoom)) : String.valueOf(m.zoom)) + "x";
+            if (button(g, bx, oy + 6, 36, 15, amt, false)) {
+                int i = 0; while (i < lv.length && lv[i] <= m.zoom + 0.01f) i++;
+                m.zoom = lv[i % lv.length]; ValticHud.save();
+            }
+            bx += 40;
+            String[][] opts = {{"Smooth", m.smooth ? "on" : "off"}, {"Scroll", m.scroll ? "on" : "off"}, {"Slow aim", m.slowAim ? "on" : "off"}, {m.toggle ? "Toggle" : "Hold", ""}};
+            for (int i = 0; i < opts.length; i++) {
+                String lab = opts[i][1].isEmpty() ? opts[i][0] : opts[i][0] + ": " + opts[i][1];
+                int w = font.width(lab) + 10;
+                if (bx + w > px + pw - 10) break;
+                if (button(g, bx, oy + 6, w, 15, lab, false)) {
+                    if (i == 0) m.smooth = !m.smooth; else if (i == 1) m.scroll = !m.scroll; else if (i == 2) m.slowAim = !m.slowAim; else m.toggle = !m.toggle;
+                    ValticHud.save();
+                }
+                bx += w + 4;
+            }
+        } else if (opt != null) {
             ValticHud.Mod m = ValticHud.mods.get(opt);
             String name = ValticHud.info(opt)[1];
             str(g, clip(name, 80), px + 12, oy + 10, 0xFFFFFFFF);

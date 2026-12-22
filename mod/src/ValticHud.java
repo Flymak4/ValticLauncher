@@ -47,6 +47,9 @@ public final class ValticHud {
         public float scale = 1f;
         public boolean bg = true;
         public int color;
+        // zoom settings (Zoomify-style)
+        public float zoom = 4f;
+        public boolean smooth = true, scroll = true, slowAim = true, toggle;
 
         Mod() {}
 
@@ -77,7 +80,7 @@ public final class ValticHud {
             {"food", "Saturation", "HUD", "Hunger and saturation"},
             {"memory", "Memory Usage", "HUD", "RAM the game is using"},
             {"sprint", "Toggle Sprint", "Utility", "Always sprint when moving"},
-            {"zoom", "Zoom", "Utility", "Hold C to zoom in"},
+            {"zoom", "Zoom", "Utility", "Smooth zoom, scroll to zoom further"},
             {"bright", "Fullbright", "Utility", "See in the dark"},
             {"badges", "Valtic Badges", "Utility", "V next to Valtic players in Tab"},
             {"voicechat", "Valtic Voice", "Voice", "Proximity chat with Valtic players"},
@@ -289,7 +292,86 @@ public final class ValticHud {
     private static int combo, lastHurt;
 
     // ------------------------------------------------------------ switches (toggle sprint, zoom, fullbright, badges)
-    private static boolean zooming, brightSet;
+    private static boolean zooming, brightSet, zoomOn, zoomKeyHeld;
+    private static double zoomFactor = 1, zoomAmt = 4;
+    private static long zoomAt;
+    private static int zoomSlot = -1;
+    private static Object sensOrig;
+
+    /** Zoomify-style zoom: smooth in/out, scroll wheel zooms further, slower aim while zoomed, hold or toggle. */
+    private static void zoomTick(Minecraft mc) {
+        Mod z = mods.get("zoom");
+        if (z == null) return;
+        boolean keyNow = on("zoom") && screen() == null && mc.player != null && ValticScreen.keyDown(key("zoom"));
+        if (z.toggle) { if (keyNow && !zoomKeyHeld) zoomOn = !zoomOn; } else zoomOn = keyNow;
+        zoomKeyHeld = keyNow;
+        if (!on("zoom") || mc.player == null) zoomOn = false;
+
+        if (zoomOn && !zooming) {
+            fovOrig = mc.options.fov().get();
+            sensOrig = mc.options.sensitivity().get();
+            zoomAmt = Math.max(1.5, z.zoom);
+            zoomSlot = selectedSlot(mc);
+            zooming = true;
+        }
+        if (!zooming) return;
+
+        // scroll wheel while zoomed: Minecraft turns it into a hotbar change, so read that and undo it
+        if (zoomOn && z.scroll) {
+            int s = selectedSlot(mc);
+            if (zoomSlot >= 0 && s >= 0 && s != zoomSlot) {
+                int d = s - zoomSlot;
+                if (d > 4) d -= 9;
+                if (d < -4) d += 9;
+                zoomAmt = Math.max(1.5, Math.min(50, zoomAmt * Math.pow(1.25, -d)));
+                setSelectedSlot(mc, zoomSlot);
+            } else if (s >= 0) zoomSlot = s;
+        }
+
+        long now = System.currentTimeMillis();
+        double dt = zoomAt == 0 ? 0.016 : Math.min(0.1, (now - zoomAt) / 1000.0);
+        zoomAt = now;
+        double target = zoomOn ? zoomAmt : 1;
+        zoomFactor = z.smooth ? zoomFactor + (target - zoomFactor) * Math.min(1, dt * 12) : target;
+
+        if (!zoomOn && Math.abs(zoomFactor - 1) < 0.02) {
+            setRaw(mc.options.fov(), fovOrig);
+            if (sensOrig != null) setRaw(mc.options.sensitivity(), sensOrig);
+            zoomFactor = 1;
+            zoomAt = 0;
+            zooming = false;
+            return;
+        }
+        int base = fovOrig instanceof Integer ? (Integer) fovOrig : 70;
+        setRaw(mc.options.fov(), Integer.valueOf((int) Math.max(1, Math.round(base / zoomFactor))));
+        if (sensOrig instanceof Double) {
+            double sens = z.slowAim ? (Double) sensOrig * Math.pow(1 / zoomFactor, 0.4) : (Double) sensOrig;
+            setRaw(mc.options.sensitivity(), Double.valueOf(sens));
+        }
+    }
+
+    private static int selectedSlot(Minecraft mc) {
+        try {
+//#if MC>=12105
+            return mc.player.getInventory().getSelectedSlot();
+//#else
+            return mc.player.getInventory().selected;
+//#endif
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    private static void setSelectedSlot(Minecraft mc, int s) {
+        try {
+//#if MC>=12105
+            mc.player.getInventory().setSelectedSlot(s);
+//#else
+            mc.player.getInventory().selected = s;
+//#endif
+        } catch (Throwable ignored) {
+        }
+    }
     private static Object fovOrig, gammaOrig;
     private static long badgeAt, playersAt, tabAt;
     private static volatile Set<String> valticNames = new HashSet<>();
@@ -323,15 +405,7 @@ public final class ValticHud {
         } catch (Throwable ignored) {
         }
         try {
-            boolean want = on("zoom") && screen() == null && ValticScreen.keyDown(key("zoom"));
-            if (want && !zooming) {
-                fovOrig = mc.options.fov().get();
-                setRaw(mc.options.fov(), Integer.valueOf(15));
-                zooming = true;
-            } else if (!want && zooming) {
-                setRaw(mc.options.fov(), fovOrig);
-                zooming = false;
-            }
+            zoomTick(mc);
         } catch (Throwable ignored) {
         }
         try {
