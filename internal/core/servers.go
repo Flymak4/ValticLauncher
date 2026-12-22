@@ -1,6 +1,8 @@
 package core
 
 import (
+	_ "embed"
+	_ "golang.org/x/image/webp"
 	"image"
 	"image/draw"
 	"bytes"
@@ -153,3 +155,8 @@ func cropBars(img image.Image) image.Image {
 	draw.Draw(out, out.Bounds(), img, r.Min, draw.Src)
 	return out
 }
+
+// defaultMenuBG is the in-game menu picture everyone gets until they pick their own.
+//
+//go:embed default-menu.webp
+var defaultMenuBG []byte

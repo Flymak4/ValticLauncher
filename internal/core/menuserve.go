@@ -104,7 +104,7 @@ func menuBackground() (image.Image, string) {
 	}
 	b, err := os.ReadFile(menuBgPath())
 	if err != nil {
-		return nil, "none"
+		b = defaultMenuBG // no picture picked on this PC: Valtic's own
 	}
 	img, _, err := image.Decode(bytes.NewReader(b))
 	if err != nil {
