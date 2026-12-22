@@ -87,11 +87,41 @@ public class ValticHostScreen extends Screen {
         return hov && click;
     }
 
+    /** 26.2+ changed publishServer's arguments (a scope came in); fill them by type. */
+    static boolean publish(Object server, GameType gt, boolean cheats, int port) throws Exception {
+        for (java.lang.reflect.Method m : server.getClass().getMethods()) {
+            if (!m.getName().equals("publishServer")) continue;
+            Class<?>[] ps = m.getParameterTypes();
+            Object[] a = new Object[ps.length];
+            for (int i = 0; i < ps.length; i++) {
+                Class<?> t = ps[i];
+                if (t == GameType.class) a[i] = gt;
+                else if (t == boolean.class || t == Boolean.class) a[i] = cheats;
+                else if (t == int.class || t == Integer.class) a[i] = port;
+                else if (t.isEnum()) {
+                    Object pick = t.getEnumConstants()[0];
+                    for (Object c : t.getEnumConstants()) {
+                        String n = ((Enum<?>) c).name().toUpperCase();
+                        if (n.contains("LAN") || n.contains("PUBLIC") || n.contains("FRIEND")) { pick = c; break; }
+                    }
+                    a[i] = pick;
+                } else a[i] = null;
+            }
+            Object r = m.invoke(server, a);
+            return !(r instanceof Boolean) || (Boolean) r;
+        }
+        return false;
+    }
+
     private void startHosting() {
         Minecraft mc = Minecraft.getInstance();
         try {
             GameType gt = mode == 1 ? GameType.CREATIVE : mode == 2 ? GameType.ADVENTURE : GameType.SURVIVAL;
+//#if MC>=260200
+            boolean ok = publish(mc.getSingleplayerServer(), gt, cheats, HttpUtil.getAvailablePort());
+//#else
             boolean ok = mc.getSingleplayerServer().publishServer(gt, cheats, HttpUtil.getAvailablePort());
+//#endif
             error = ok ? "" : "Couldn't open the world. Try again.";
             stateAt = 0;
         } catch (Throwable e) {
