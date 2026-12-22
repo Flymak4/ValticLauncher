@@ -133,8 +133,10 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 		cmd.Env = append(cmd.Env, "VALTIC_BOOST=1")
 	}
 	SyncOptionsIn(dir)
+	SyncServersIn(dir)
 	BoostSettings(dir)
 	defer SyncOptionsOut(dir)
+	defer SyncServersOut(dir)
 	hideWindow(cmd)
 	if !BoostOff() {
 		boostPriority(cmd)
@@ -146,6 +148,8 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 		return err
 	}
 	emit.send("running", id)
+	DiscordGame(launchMC(id))
+	defer DiscordLauncher()
 	started := time.Now()
 	defer func() { AddPlayTime(time.Since(started)) }()
 	sc := bufio.NewScanner(out)

@@ -92,7 +92,7 @@ def main():
                 continue  # only mixins may live in a mixin package (helpers go in mod/core)
             open(os.path.join(bdir, name), "w").write(preprocess(open(os.path.join(ROOT, "src/boost", name)).read(), mc))
         cfg = {"required": False, "minVersion": "0.8", "package": "gg.valtic.menu.boost",
-               "compatibilityLevel": "JAVA_%d" % t["java"], "client": ["DebugOverlayMixin", "SmallEntityCullMixin"],
+               "compatibilityLevel": "JAVA_%d" % t["java"], "client": ["DebugOverlayMixin", "SmallEntityCullMixin", "NameTagMixin"],
                "injectors": {"defaultRequire": 0}}
         if loader == "fabric" and obf:
             cfg["refmap"] = f"valtic-menu-{loader}-{target}-refmap.json"

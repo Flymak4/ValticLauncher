@@ -187,6 +187,7 @@ func GetFriends() (*FriendsState, error) {
 		}
 		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
 	})
+	noticeFriends(st)
 	return st, nil
 }
 
@@ -318,7 +319,18 @@ var (
 	pres   Presence
 )
 
-func SetPresence(p Presence) { presMu.Lock(); pres = p; presMu.Unlock(); go Heartbeat() }
+func SetPresence(p Presence) {
+	presMu.Lock()
+	pres = p
+	presMu.Unlock()
+	go Heartbeat()
+	switch {
+	case p.Server != "":
+		discordState("On " + p.Server)
+	case p.Activity != "":
+		discordState(p.Activity)
+	}
+}
 func CurrentPresence() Presence {
 	presMu.Lock()
 	defer presMu.Unlock()

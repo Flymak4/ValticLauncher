@@ -129,8 +129,74 @@ public final class ValticHud {
         return m;
     }
 
-    private static File file() {
-        return new File(Minecraft.getInstance().gameDirectory, "config/valtic-hud.json");
+    // ------------------------------------------------------------ saving + profiles
+    // Shared by every version and instance: %APPDATA%/ValticLauncher/hud/<profile>.json
+    private static File dir() {
+        String app = System.getenv("APPDATA");
+        File d = app != null ? new File(app, "ValticLauncher/hud") : new File(Minecraft.getInstance().gameDirectory, "config/valtic-hud");
+        d.mkdirs();
+        return d;
+    }
+
+    private static String current = null;
+
+    public static String profile() {
+        if (current == null) {
+            current = "Default";
+            try {
+                File c = new File(dir(), "current.txt");
+                if (c.exists()) {
+                    String n = new String(Files.readAllBytes(c.toPath()), StandardCharsets.UTF_8).trim();
+                    if (!n.isEmpty() && new File(dir(), n + ".json").exists()) current = n;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return current;
+    }
+
+    public static List<String> profiles() {
+        List<String> out = new ArrayList<>();
+        File[] fs = dir().listFiles((d, n) -> n.endsWith(".json"));
+        if (fs != null) for (File f : fs) out.add(f.getName().substring(0, f.getName().length() - 5));
+        if (!out.contains(profile())) out.add(profile());
+        java.util.Collections.sort(out, (a, b) -> a.equals("Default") ? -1 : b.equals("Default") ? 1 : a.compareToIgnoreCase(b));
+        return out;
+    }
+
+    private static File file() { return new File(dir(), profile() + ".json"); }
+
+    private static void setCurrent(String n) {
+        current = n;
+        try { Files.write(new File(dir(), "current.txt").toPath(), n.getBytes(StandardCharsets.UTF_8)); } catch (Throwable ignored) {}
+    }
+
+    /** Switches to the next profile in the list. */
+    public static void nextProfile() {
+        save();
+        List<String> ps = profiles();
+        int i = ps.indexOf(profile());
+        setCurrent(ps.get((i + 1) % ps.size()));
+        loaded = false;
+        load();
+    }
+
+    /** Makes a new profile, starting as a copy of the current one, and switches to it. */
+    public static void newProfile() {
+        save();
+        int n = 2;
+        while (new File(dir(), "Profile " + n + ".json").exists()) n++;
+        setCurrent("Profile " + n);
+        save();
+    }
+
+    /** Deletes the current profile (Default can't be deleted) and goes back to the first one. */
+    public static void deleteProfile() {
+        if (profile().equals("Default")) return;
+        new File(dir(), profile() + ".json").delete();
+        setCurrent("Default");
+        loaded = false;
+        load();
     }
 
     public static void load() {
@@ -138,25 +204,27 @@ public final class ValticHud {
         loaded = true;
         try {
             File f = file();
-            if (!f.exists()) return;
-            Mod[] dummy = null;
+            if (!f.exists() && profile().equals("Default")) {
+                // older versions kept it in this game folder's config
+                File old = new File(Minecraft.getInstance().gameDirectory, "config/valtic-hud.json");
+                if (old.exists()) f = old;
+            }
+            if (!f.exists()) { mods = defaults(); return; }
             Map<String, Mod> got = new Gson().fromJson(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8),
                     new com.google.gson.reflect.TypeToken<LinkedHashMap<String, Mod>>() {}.getType());
-            if (got != null) {
-                Map<String, Mod> d = defaults();
-                for (String id : IDS) if (got.containsKey(id) && got.get(id) != null) d.put(id, got.get(id));
-                mods = d;
-            }
-        } catch (Throwable ignored) {
+            Map<String, Mod> d = defaults();
+            if (got != null) for (String id : IDS) if (got.containsKey(id) && got.get(id) != null) d.put(id, got.get(id));
+            mods = d;
+        } catch (Throwable e) {
+            MenuClient.logOnce("hud load", e);
         }
     }
 
     public static void save() {
         try {
-            File f = file();
-            f.getParentFile().mkdirs();
-            Files.write(f.toPath(), new GsonBuilder().setPrettyPrinting().create().toJson(mods).getBytes(StandardCharsets.UTF_8));
-        } catch (Throwable ignored) {
+            Files.write(file().toPath(), new GsonBuilder().setPrettyPrinting().create().toJson(mods).getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable e) {
+            MenuClient.logOnce("hud save", e);
         }
     }
 
@@ -282,6 +350,94 @@ public final class ValticHud {
             badges(now);
         }
         VoiceState.poll();
+        Notices.poll();
+        Pos.send(now);
+    }
+
+    // ------------------------------------------------------------ position for Valtic Voice and the V badges
+    static final class Pos {
+        private static long at;
+        private static volatile boolean busy;
+
+        static void send(long now) {
+            Minecraft mc = Minecraft.getInstance();
+            if (now - at < 500 || busy || mc.player == null || mc.level == null || !Bridge.available()) return;
+            at = now;
+            net.minecraft.client.multiplayer.ServerData sd = mc.getCurrentServer();
+            if (sd == null || mc.isLocalServer()) return;
+            String srv = sd.ip.trim().toLowerCase();
+            if (srv.endsWith(":25565")) srv = srv.substring(0, srv.length() - 6);
+            String q = "/pos?srv=" + enc(srv) + "&dim=" + enc(String.valueOf(mc.level.dimension()))
+                    + "&x=" + mc.player.getX() + "&y=" + mc.player.getY() + "&z=" + mc.player.getZ()
+                    + "&yaw=" + mc.player.getYRot();
+            busy = true;
+            Thread t = new Thread(() -> { try { Bridge.get(q); } catch (Throwable ignored) {} finally { busy = false; } }, "valtic-pos");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        static String enc(String s) { return java.net.URLEncoder.encode(s, java.nio.charset.StandardCharsets.UTF_8); }
+    }
+
+    // ------------------------------------------------------------ notifications (messages, calls, friend requests)
+    static final class Notice { int id; String kind, title, sub; transient long shownAt; }
+    static final class NoticeList { int last; List<Notice> items; }
+
+    static final class Notices {
+        static final List<Notice> showing = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private static volatile int lastId = -1;
+        private static long at;
+
+        static void poll() {
+            long now = System.currentTimeMillis();
+            if (now - at < 2000 || !Bridge.available()) return;
+            at = now;
+            Thread t = new Thread(() -> {
+                HttpResponse<String> r = Bridge.get("/notify?after=" + Math.max(0, lastId));
+                if (r == null || r.statusCode() != 200) return;
+                try {
+                    NoticeList l = new Gson().fromJson(r.body(), NoticeList.class);
+                    if (l == null) return;
+                    if (lastId >= 0 && l.items != null) {
+                        for (Notice n : l.items) {
+                            n.shownAt = System.currentTimeMillis();
+                            showing.add(n);
+                        }
+                    }
+                    lastId = l.last;   // the first answer only sets where we are, so old ones don't pop up
+                } catch (Throwable ignored) {
+                }
+            }, "valtic-notify");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        static void draw(GG g) {
+            if (showing.isEmpty()) return;
+            long now = System.currentTimeMillis();
+            int sw = guiW(), y = 30;
+            for (Notice n : showing) {
+                long life = "call".equals(n.kind) ? 12000 : 6000;
+                long age = now - n.shownAt;
+                if (age > life) { showing.remove(n); continue; }
+                float in = Math.min(1f, age / 250f), out = Math.min(1f, (life - age) / 300f);
+                float k = Math.min(in, out);
+                int w = 180, h = 30;
+                int x = sw - 6 - (int) (w * (1 - (1 - k) * (1 - k)) );
+                int bar = "call".equals(n.kind) ? 0xFF4ADE80 : "friend".equals(n.kind) ? 0xFFFFC857 : 0xFF3B66F5;
+                g.fill(x, y, x + w, y + h, 0xE60B0F1A);
+                g.fill(x, y, x + 3, y + h, bar);
+                g.fill(x, y, x + w, y + 1, 0x30FFFFFF);
+                String head = "call".equals(n.kind) ? "Incoming call" : "friend".equals(n.kind) ? "Friend request" : "Message";
+                text(g, head, x + 9, y + 4, 0xFF8892AE, false);
+                String line = n.title + " " + n.sub;
+                Minecraft mc = Minecraft.getInstance();
+                while (line.length() > 4 && mc.font.width(line) > w - 16) line = line.substring(0, line.length() - 4) + "...";
+                text(g, line, x + 9, y + 16, 0xFFFFFFFF, false);
+                if ("call".equals(n.kind) && (now / 500) % 2 == 0) g.fill(x + w - 10, y + 6, x + w - 5, y + 11, 0xFF4ADE80);
+                y += h + 6;
+            }
+        }
     }
 
     static final String BADGE = "\uE9A1";
@@ -338,6 +494,16 @@ public final class ValticHud {
 
     static final class Names { List<String> names; }
 
+    /** The name above a Valtic player's head, with the V in front (before any rank). Null = leave it. */
+    public static Component badged(com.mojang.authlib.GameProfile p, Component cur) {
+        if (cur == null || p == null || !on("badges") || cur.getString().startsWith(BADGE)) return null;
+        Minecraft mc = Minecraft.getInstance();
+        String n = profName(p).toLowerCase();
+        boolean me = mc.player != null && profName(mc.player.getGameProfile()).equalsIgnoreCase(n);
+        if (!me && !valticNames.contains(n)) return null;
+        return Component.literal(BADGE + " ").append(cur);
+    }
+
     /** Valtic Voice state from the launcher. */
     static final class VoiceState {
         boolean on = true, muted;
@@ -383,6 +549,8 @@ public final class ValticHud {
 
     /** HUD hook: draw every element that's switched on. */
     public static void render(GG g) {
+        load();   // settings are on screen from the first frame, not only after opening Right Shift
+        try { Notices.draw(g); } catch (Throwable ignored) {}
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
 //#if MC<260100

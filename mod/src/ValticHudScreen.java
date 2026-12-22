@@ -35,6 +35,8 @@ public class ValticHudScreen extends Screen {
         refreshFriends();
     }
 
+    static FriendList friendList() { return friends; }
+
     static void refreshFriends() {
         if (System.currentTimeMillis() - friendsAt < 3000 || !Bridge.available()) return;
         friendsAt = System.currentTimeMillis();
@@ -263,7 +265,13 @@ public class ValticHudScreen extends Screen {
 
         int by = py + ph - 24;
         if (button(g, px + 10, by, 110, 16, "Edit HUD layout", true)) { editing = true; opt = null; }
-        if (button(g, px + 126, by, 60, 16, "Reset", false)) { ValticHud.mods = ValticHud.defaults(); ValticHud.save(); }
+        if (button(g, px + 126, by, 46, 16, "Reset", false)) { ValticHud.mods = ValticHud.defaults(); ValticHud.save(); }
+        // profiles: click the name to switch, + to make a new one (a copy of this one), x to delete it
+        String pn = "Profile: " + ValticHud.profile();
+        int pw2 = Math.min(120, Math.max(90, font.width(pn) + 14));
+        if (button(g, px + 178, by, pw2, 16, clip(pn, pw2 - 10), false)) { ValticHud.nextProfile(); opt = null; }
+        if (button(g, px + 182 + pw2, by, 16, 16, "+", false)) { ValticHud.newProfile(); }
+        if (!ValticHud.profile().equals("Default") && button(g, px + 202 + pw2, by, 16, 16, "x", false)) { ValticHud.deleteProfile(); opt = null; }
         if (button(g, px + pw - 70, by, 60, 16, "Done", false)) { onClose(); }
     }
 

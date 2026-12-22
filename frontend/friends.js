@@ -593,7 +593,7 @@ function build() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && F.open && !document.querySelector('.frpick')) { if (document.body.classList.contains('overlay')) go().ToggleOverlay(); else toggle(false); } });
   window.addEventListener('beforeunload', () => CALL.hangup());
   refresh();
-  F.timer = setInterval(refresh, 15000);
+  F.timer = setInterval(refresh, 8000);
   const rt = window.runtime;
   rt.EventsOn('signals', onSignals);
   rt.EventsOn('pv-peers', d => PV.update(d));

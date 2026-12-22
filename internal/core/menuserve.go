@@ -111,7 +111,7 @@ func menuBackground() (image.Image, string) {
 		return nil, "none"
 	}
 	h := sha1.Sum(b)
-	mBG, mBGKey = img, string(h[:8])
+	mBG, mBGKey = cropBars(img), string(h[:8])
 	return mBG, mBGKey
 }
 

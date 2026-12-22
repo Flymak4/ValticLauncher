@@ -120,6 +120,7 @@ func StartBridge() (int, string) {
 	}))
 	registerMenuRoutes(mux, auth)
 	registerSocialRoutes(mux, auth)
+	registerNotifyRoutes(mux, auth)
 	registerVoiceRoutes(mux, auth)
 	srv := &http.Server{Handler: mux, ReadTimeout: 5 * time.Second, WriteTimeout: 60 * time.Second}
 	go srv.Serve(ln)
@@ -136,7 +137,7 @@ func OnBridgePrefix(prefix string, fn func(arg string)) {
 	brMu.Unlock()
 }
 
-func SetCallState(c CallState) { brMu.Lock(); brCall = c; brMu.Unlock() }
+func SetCallState(c CallState) { brMu.Lock(); brCall = c; brMu.Unlock(); noticeCall(c) }
 func SetNews(s string) {
 	if strings.TrimSpace(s) == "" {
 		return

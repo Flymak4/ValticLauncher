@@ -54,6 +54,15 @@ func socialAction(do string) bool {
 			}
 			soMsgAt = time.Time{}
 		}
+	case strings.HasPrefix(do, "invite:"):
+		// from the in-game Host world screen: message the friend the address of the world you're hosting
+		to, code := do[7:], CurrentPresence().JoinCode
+		if to != "" && code != "" {
+			soMu.Unlock()
+			_ = SendMessage(to, "Join my world! Click Join on me in Valtic, or add this server: "+code)
+			soMu.Lock()
+			soMsgAt = time.Time{}
+		}
 	case strings.HasPrefix(do, "type:"):
 		if utf8.RuneCountInString(soDraft) < 300 {
 			soDraft += do[5:]
@@ -354,6 +363,12 @@ func registerSocialRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.H
 		l.Rev, l.BaseKey = rev, "social"
 		return b, l, rev
 	}
+	// in-game Host world screen: the address e4mc gave this world, once it's open
+	mux.HandleFunc("/host/state", auth(func(w http.ResponseWriter, r *http.Request) {
+		p := CurrentPresence()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": p.JoinCode, "hosting": p.JoinCode != ""})
+	}))
 	mux.HandleFunc("/social/rev", auth(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprint(w, socialRev(socialData()))
 	}))

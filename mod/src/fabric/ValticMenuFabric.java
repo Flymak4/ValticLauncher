@@ -4,6 +4,10 @@ import gg.valtic.menu.ValticScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
+import gg.valtic.menu.ValticHostScreen;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
 //#if MC>=0
 import gg.valtic.menu.ValticHud;
 //#if MC>=12106 || MC>=260100
@@ -32,6 +36,15 @@ public class ValticMenuFabric implements ClientModInitializer {
         HudRenderCallback.EVENT.register((g, t) -> ValticHud.render(g));
 //#endif
 //#endif
+        // Host world button on the Esc menu (singleplayer)
+        ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            if (screen instanceof PauseScreen && ValticHostScreen.available())
+//#if MC>=260100
+                Screens.getWidgets(screen).add(ValticHostScreen.escButton(screen));
+//#else
+                Screens.getButtons(screen).add(ValticHostScreen.escButton(screen));
+//#endif
+        });
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
             ValticScreen.clientTick();
 //#if MC>=260200

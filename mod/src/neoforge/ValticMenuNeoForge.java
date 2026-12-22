@@ -2,6 +2,8 @@ package gg.valtic.menu.neoforge;
 
 import gg.valtic.menu.ValticScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
+import gg.valtic.menu.ValticHostScreen;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -24,6 +26,10 @@ public class ValticMenuNeoForge {
             if (e.getNewScreen() instanceof TitleScreen) e.setNewScreen(new ValticScreen());
         });
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> ValticScreen.clientTick());
+        // Host world button on the Esc menu (singleplayer)
+        NeoForge.EVENT_BUS.addListener(ScreenEvent.Init.Post.class, e -> {
+            if (e.getScreen() instanceof PauseScreen && ValticHostScreen.available()) e.addListener(ValticHostScreen.escButton(e.getScreen()));
+        });
 //#if MC>=0
 //#if MC>=260400
         NeoForge.EVENT_BUS.addListener(RenderHudEvent.Post.class, e -> ValticHud.render(e.getGuiGraphics()));
