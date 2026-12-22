@@ -159,10 +159,6 @@ public class ValticHudScreen extends Screen {
             }
             ry += 24;
         }
-        if (button(g, fx + 6, fy + fh - 22, fw - 12, 16, "Open chat", true)) {
-            ValticScreen.open(new ValticScreen(true, this));
-            return;
-        }
 
         // mods in the middle
         int area = fx - 12;
