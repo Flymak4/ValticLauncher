@@ -38,6 +38,7 @@ type App struct {
 func NewApp() *App { return &App{} }
 
 func (a *App) startup(ctx context.Context) {
+	core.DiscordLauncher()
 	a.ctx = ctx
 	a.session = core.LoadSession()
 	if a.session != nil {
