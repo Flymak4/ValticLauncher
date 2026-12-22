@@ -101,7 +101,7 @@ func pvLoop() {
 		p := pvLast
 		pvMu.Unlock()
 		s, err := fauth()
-		live := err == nil && p.Server != "" && time.Since(p.at) < 4*time.Second
+		live := err == nil && p.Server != "" && time.Since(p.at) < 1500*time.Millisecond
 		if !live {
 			if pvShown != "" {
 				if err == nil {
@@ -119,7 +119,7 @@ func pvLoop() {
 			"user_id": s.UserID, "server": p.Server, "dim": p.Dim, "x": p.X, "y": p.Y, "z": p.Z, "yaw": p.Yaw,
 			"updated_at": time.Now().UTC().Format(time.RFC3339),
 		}, nil, "resolution=merge-duplicates,return=minimal")
-		since := time.Now().Add(-6 * time.Second).UTC().Format(time.RFC3339)
+		since := time.Now().Add(-3 * time.Second).UTC().Format(time.RFC3339)
 		var peers []PvPeer
 		q := fmt.Sprintf("voice_pos?select=user_id,dim,x,y,z,yaw,profiles(name)&server=eq.%s&user_id=neq.%s&updated_at=gt.%s",
 			url.QueryEscape(p.Server), s.UserID, url.QueryEscape(since))
@@ -138,4 +138,18 @@ func pvLoop() {
 		pvMu.Unlock()
 		pvEmit("pv-peers", map[string]any{"server": p.Server, "me": s.UserID, "peers": peers})
 	}
+}
+
+// PvLeave drops this player out of proximity voice straight away (the game closed),
+// instead of waiting for the position to time out.
+func PvLeave() {
+	pvMu.Lock()
+	pvLast = PvPos{}
+	pvNames = nil
+	pvMu.Unlock()
+	pvShown = ""
+	if s, err := fauth(); err == nil {
+		_ = rest("DELETE", "voice_pos?user_id=eq."+s.UserID, nil, nil, "return=minimal")
+	}
+	pvEmit("pv-peers", map[string]any{"server": ""})
 }

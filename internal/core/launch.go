@@ -137,6 +137,7 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 	BoostSettings(dir)
 	defer SyncOptionsOut(dir)
 	defer SyncServersOut(dir)
+	defer PvLeave() // leave proximity voice the moment the game closes
 	hideWindow(cmd)
 	if !BoostOff() {
 		boostPriority(cmd)
