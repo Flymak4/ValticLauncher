@@ -10,7 +10,11 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 //#if MC>=0
 import gg.valtic.menu.ValticHud;
+//#if MC>=260400
+import net.neoforged.neoforge.client.event.RenderHudEvent;
+//#else
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
+//#endif
 //#endif
 
 @Mod(value = "valtic_menu", dist = Dist.CLIENT)
@@ -21,7 +25,11 @@ public class ValticMenuNeoForge {
         });
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> ValticScreen.clientTick());
 //#if MC>=0
+//#if MC>=260400
+        NeoForge.EVENT_BUS.addListener(RenderHudEvent.Post.class, e -> ValticHud.render(e.getGuiGraphics()));
+//#else
         NeoForge.EVENT_BUS.addListener(RenderGuiEvent.Post.class, e -> ValticHud.render(e.getGuiGraphics()));
+//#endif
 //#endif
     }
 }
