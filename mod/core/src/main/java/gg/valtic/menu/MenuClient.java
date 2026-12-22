@@ -113,11 +113,25 @@ public final class MenuClient {
                         }
                     }
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                logOnce("menu fetch " + prefix, e);
             }
             try { synchronized (WAKE) { WAKE.wait(70); } } catch (InterruptedException e) { return; }
         }
     }
+
+    private static long lastLog;
+
+    /** Writes a problem to the game log (at most every 5 s) so it can be found later. */
+    public static void logOnce(String what, Throwable e) {
+        long now = System.currentTimeMillis();
+        if (now - lastLog < 5000) return;
+        lastLog = now;
+        System.out.println("[Valtic] " + what + " failed: " + e);
+        e.printStackTrace(System.out);
+    }
+
+    public static void log(String msg) { System.out.println("[Valtic] " + msg); }
 
     private static Frame fetch(String pre, int w, int h) throws Exception {
         String q = "?w=" + w + "&h=" + h;
@@ -175,7 +189,10 @@ public final class MenuClient {
         if (old != null && old.baseKey.equals(f.baseKey) && old.base != null) f.base = old.base;
         else f.base = bytes(pre + "/frame.png" + q + "&layer=base");
         f.ui = bytes(pre + "/frame.png" + q + "&layer=ui");
-        if (f.base == null || f.ui == null) return null;
+        if (f.base == null || f.ui == null) {
+            log(pre + " frame missing: base=" + (f.base == null ? "null" : f.base.length) + " ui=" + (f.ui == null ? "null" : f.ui.length));
+            return null;
+        }
         if (f.qw > 0 && !f.panelKey.isEmpty()) f.panel = bytes(pre + "/frame.png" + q + "&layer=panel");
         if (!pre.equals("/menu")) return f;
         if (!f.skinKey.equals(skinKey)) loadSkin(f.skinKey);

@@ -394,7 +394,10 @@ public final class ValticHud {
         drawAll(g, false, -1, -1, null);
     }
 
+    static boolean editingNow;
+
     static void drawAll(GG g, boolean editing, int mx, int my, String selected) {
+        editingNow = editing;
         int sw = guiW(), sh = guiH();
         for (String id : IDS) {
             if (!isHud(id)) continue;
@@ -692,11 +695,14 @@ public final class ValticHud {
                     break;
                 }
                 case "voice": {
+                    // only on screen while Valtic Voice is on and someone is in range; gone otherwise
                     VoiceState v = VoiceState.cur;
-                    String s = !v.on ? "Voice off" : v.muted ? "Voice  ·  Mic muted" : "Voice  ·  " + v.near + " nearby";
+                    boolean show = v.on && v.near > 0;
+                    if (!show && !editingNow) { w = 0; h = 0; break; }
+                    String s = v.muted ? "Voice  ·  Mic muted" : "Voice  ·  " + Math.max(1, v.near) + " in range";
                     w = tw(s) + 16;
                     box(g, w, h, m.bg);
-                    g.fill(5, 5, 9, 9, !v.on ? 0xFF5B6275 : v.muted ? 0xFFFF6B6B : 0xFF4ADE80);
+                    g.fill(5, 5, 9, 9, v.muted ? 0xFFFF6B6B : 0xFF4ADE80);
                     str(g, s, 12, 3, col);
                     break;
                 }

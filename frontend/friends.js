@@ -437,7 +437,19 @@ const PV = {
     this.mix();
   },
 
-  report() { try { go().PvReport(this.on(), this.muted, this.peers.size); } catch (e) {} },
+  // "in range" = close enough to hear each other (sound fades out at 48 blocks)
+  inRange() {
+    const me = this.pos; if (!me) return 0;
+    let n = 0;
+    for (const id of this.peers.keys()) { const o = this.others.get(id); if (o && o.dim === me.dim && this.dist(me, o) < 48) n++; }
+    return n;
+  },
+  report() {
+    const n = this.inRange();
+    if (n === this._lastN && this.on() === this._lastOn && this.muted === this._lastM) return;
+    this._lastN = n; this._lastOn = this.on(); this._lastM = this.muted;
+    try { go().PvReport(this.on(), this.muted, n); } catch (e) {}
+  },
 
   dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); },
 

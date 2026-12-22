@@ -28,7 +28,6 @@ var officialMods = []packMod{
 	{"smallships-neoforge-1.21.1-2.0.2.jar", "https://cdn.modrinth.com/data/rGWEHQrP/versions/2iLK0Wz6/smallships-neoforge-1.21.1-2.0.2.jar", "4d5235f78d94a0feddb58d27546350ca3c999f1e"},
 	{"smallships_viking_addon-1.0.1-neoforge-1.21.1.jar", "https://cdn.modrinth.com/data/mhNU1iPX/versions/iymXVKli/smallships_viking_addon-1.0.1-neoforge-1.21.1.jar", "33a1751c1ec73ec1d7ccc19b33c6b2d8e574f126"},
 	{"sodium-neoforge-0.8.13+mc1.21.1.jar", "https://cdn.modrinth.com/data/AANobbMI/versions/uMOpc5uV/sodium-neoforge-0.8.13%2Bmc1.21.1.jar", "1757289be21ed18db5b0d90703fa3db1b2de5693"},
-	{"voicechat-neoforge-1.21.1-2.6.24.jar", "https://cdn.modrinth.com/data/9eGKb6K1/versions/qqNx1Yjm/voicechat-neoforge-1.21.1-2.6.24.jar", "436ee200d5192ffda65fcf70c42c086fcdc00826"},
 }
 
 // EnsureOfficial makes sure the Valtic SMP instance exists and has its fixed name, version and look.

@@ -421,7 +421,8 @@ public class ValticScreen extends Screen {
             panelTex = pt;
             if (shown == null || shown.panelKey.isEmpty()) panelAt = System.nanoTime();
             shown = f;
-        } catch (Exception ignored) {
+        } catch (Throwable e) {
+            MenuClient.logOnce((social ? "social" : "menu") + " texture", e);
         }
     }
 
