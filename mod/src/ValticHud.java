@@ -173,8 +173,9 @@ public final class ValticHud {
     static void tick() {
         long now = System.currentTimeMillis();
         frames++;
-        if (now - fpsAt >= 500) {
-            fps = (int) Math.round(frames * 1000.0 / Math.max(1, now - fpsAt));
+        if (now - fpsAt >= 250) {
+            // Minecraft's own frame counter (what F3 shows): the HUD isn't redrawn every frame on newer versions
+            fps = Minecraft.getInstance().getFps();
             frames = 0;
             fpsAt = now;
         }
