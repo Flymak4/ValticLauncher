@@ -513,8 +513,7 @@ public final class ValticHud {
                             continue;
                         }
 //#if MC>=260100
-                        String nm = st.getHoverName().getString();
-                        str(g, nm.isEmpty() ? "?" : nm.substring(0, 1), 6, yy + 5, col);
+                        g.fakeItem(st, 2, yy);
 //#else
                         g.renderItem(st, 2, yy);
 //#endif
