@@ -86,7 +86,7 @@ def main():
     # Mixins: the V badge above Valtic players' heads goes into every version; Valtic Boost's
     # own optimisations only into the versions they're written and checked for.
     boost = True
-    names = ["NameTagMixin", "ZoomFovMixin"] + (["DebugOverlayMixin", "SmallEntityCullMixin"] if target in BOOST_TARGETS else [])
+    names = ["NameTagMixin", "ZoomFovMixin"] + (["CapeMixin"] if 12002 <= mc < 12109 else []) + (["DebugOverlayMixin", "SmallEntityCullMixin"] if target in BOOST_TARGETS else [])
     if boost:
         bdir = os.path.join(jdir, "boost")
         os.makedirs(bdir)

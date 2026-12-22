@@ -145,6 +145,7 @@ func StartBridge() (int, string) {
 	registerSocialRoutes(mux, auth)
 	registerNotifyRoutes(mux, auth)
 	registerVoiceRoutes(mux, auth)
+	registerCapeRoutes(mux, auth)
 	srv := &http.Server{Handler: mux, ReadTimeout: 5 * time.Second, WriteTimeout: 60 * time.Second}
 	go srv.Serve(ln)
 	return brPort, brToken

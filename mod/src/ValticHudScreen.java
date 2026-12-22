@@ -182,7 +182,7 @@ public class ValticHudScreen extends Screen {
         }
 
         List<String> shown = new ArrayList<>();
-        if (!cat.equals("Hotkeys")) for (String[] r : ValticHud.LIST) if (cat.equals("All") || r[2].equals(cat)) shown.add(r[0]);
+        if (!cat.equals("Hotkeys") && !cat.equals("Capes")) for (String[] r : ValticHud.LIST) if (cat.equals("All") || r[2].equals(cat)) shown.add(r[0]);
         int cols = 4, rows = 3, gap = 5, per = cols * rows;
         int pages = Math.max(1, (shown.size() + per - 1) / per);
         page = Math.min(page, pages - 1);
@@ -283,6 +283,7 @@ public class ValticHudScreen extends Screen {
         }
 
         if (cat.equals("Hotkeys")) drawHotkeys(g, px, py, pw);
+        if (cat.equals("Capes")) drawCapes(g, px, py, pw);
 
         int by = py + ph - 24;
         if (button(g, px + 10, by, 110, 16, "Edit HUD layout", true)) { editing = true; opt = null; }
@@ -294,6 +295,31 @@ public class ValticHudScreen extends Screen {
         if (button(g, px + 182 + pw2, by, 16, 16, "+", false)) { ValticHud.newProfile(); }
         if (!ValticHud.profile().equals("Default") && button(g, px + 202 + pw2, by, 16, 16, "x", false)) { ValticHud.deleteProfile(); opt = null; }
         if (button(g, px + pw - 70, by, 60, 16, "Done", false)) { onClose(); }
+    }
+
+    private static long capesAsked;
+
+    private void drawCapes(GG g, int px, int py, int pw) {
+        if (System.currentTimeMillis() - capesAsked > 5000) { capesAsked = System.currentTimeMillis(); ValticCapes.refreshMine(); }
+        int y = py + 48;
+        str(g, "Valtic Capes", px + 18, y, 0xFFFFFFFF);
+        y += 16;
+        ValticCapes.Mine m = ValticCapes.mine;
+        if (m == null || m.owned == null || m.owned.isEmpty()) {
+            str(g, clip(m == null ? "Loading your capes..." : "No Valtic capes yet. The first 10 players get the OG Cape.", pw - 36), px + 18, y + 4, 0xFF8892AE);
+            return;
+        }
+        for (String id : m.owned) {
+            boolean on = id.equals(m.equipped);
+            g.fill(px + 10, y, px + pw - 10, y + 26, on ? 0x333B66F5 : 0x14FFFFFF);
+            if (on) g.fill(px + 10, y, px + 12, y + 26, 0xFF3B66F5);
+            String name = id.equals("og") ? "OG Cape" : id;
+            str(g, name, px + 20, y + 5, 0xFFFFFFFF);
+            if (id.equals("og") && m.rank > 0) str(g, "#" + m.rank + " of 10  ·  only 10 exist", px + 20, y + 15, 0xFF8892AE);
+            if (button(g, px + pw - 96, y + 5, 78, 16, on ? "Take off" : "Equip", !on)) ValticCapes.set(on ? "" : id);
+            y += 30;
+        }
+        str(g, clip("Other Valtic players see your cape. Turn on Cape in Skin Customization if you can't see it.", pw - 36), px + 18, y + 4, 0xFF6E7690);
     }
 
     private static String listening;      // hotkey waiting for a key press
@@ -324,7 +350,7 @@ public class ValticHudScreen extends Screen {
         }
     }
 
-    private static final String[] CATS = {"All", "HUD", "PvP", "Utility", "Voice", "Hotkeys"};
+    private static final String[] CATS = {"All", "HUD", "PvP", "Utility", "Voice", "Hotkeys", "Capes"};
     private static String cat = "All";
     private static int page;
 

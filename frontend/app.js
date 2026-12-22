@@ -458,7 +458,7 @@ $('#acct').onclick = () => {
 
 // ---------- Wardrobe ----------
 let mainViewer = null, editViewer = null;
-const activeCape = () => { const s = st.session; const c = s && s.capes.find(c => c.active); return c ? c.url : null; };
+const activeCape = () => { if (st.vcape) return st.vcape; const s = st.session; const c = s && s.capes.find(c => c.active); return c ? c.url : null; };
 async function openWardrobe() {
   const s = st.session;
   $('#wName').textContent = s ? s.name : 'Not signed in';
@@ -469,6 +469,7 @@ async function openWardrobe() {
   if (!mainViewer) mainViewer = Skin3D.create($('#viewer'), { skin, slim, cape: activeCape(), scale: 11, drag: true, yaw: -24 });
   else mainViewer.set({ skin, slim, cape: activeCape() });
   renderSkins();
+  renderValticCapes();
 }
 function renderSkins() {
   const q = $('#sq').value.trim().toLowerCase(), g = $('#savedSkins'); g.innerHTML = '';
@@ -574,3 +575,45 @@ async function init() {
 window.VL = { st, toast, esc };
 window.addEventListener('DOMContentLoaded', () => (window.go ? Promise.resolve() : new Promise(r => setTimeout(r, 200))).then(init));
 })();
+
+// ---------- Valtic capes ----------
+const CAPE_NAMES = { og: 'OG Cape' };
+async function loadValticCape() {
+  try {
+    const ci = await go().MyCapes();
+    st.vcapes = ci;
+    st.vcape = ci && ci.equipped ? await go().CapeImage(ci.equipped) : null;
+  } catch (e) { st.vcapes = null; st.vcape = null; }
+  return st.vcapes;
+}
+async function renderValticCapes() {
+  const g = $('#valticCapes'); if (!g) return;
+  const ci = await loadValticCape();
+  if (mainViewer) mainViewer.set({ cape: activeCape() });
+  g.innerHTML = '';
+  if (!ci) { g.innerHTML = '<p class="empty">Sign in to Valtic friends to see your Valtic capes.</p>'; return; }
+  if (!ci.owned.length) { g.innerHTML = '<p class="empty">No Valtic capes yet. The first 10 players on Valtic Launcher get the OG Cape.</p>'; return; }
+  for (const id of ci.owned) {
+    const url = await go().CapeImage(id), on = ci.equipped === id;
+    const c = document.createElement('div'); c.className = 'vcape' + (on ? ' on' : '');
+    c.innerHTML = `<div class="art" style="background-image:url('${url}')"></div><b>${esc(CAPE_NAMES[id] || id)}</b>${id === 'og' && ci.rank ? `<small>#${ci.rank} of 10</small>` : ''}<button class="btn ${on ? '' : 'blue'}">${on ? 'Take off' : 'Equip'}</button>`;
+    $('button', c).onclick = async () => { const e = await go().SetValticCape(on ? '' : id); if (e) toast(e); else { toast(on ? 'Cape taken off' : 'Cape equipped'); renderValticCapes(); } };
+    g.append(c);
+  }
+}
+// First launch as one of the first 10: the unlock animation
+async function checkCapeUnlock(tries) {
+  let ci = null;
+  try { ci = await loadValticCape(); } catch (e) {}
+  if (!ci) { if ((tries || 0) < 20) setTimeout(() => checkCapeUnlock((tries || 0) + 1), 6000); return; }
+  if (!ci.owned.includes('og') || localStorage.getItem('ogCapeSeen')) return;
+  const box = $('#capeUnlock'); box.hidden = false;
+  $('#cuBadge').textContent = 'OG #' + (ci.rank || 1) + ' OF 10';
+  const s = st.session, active = (st.skins || []).find(k => k.active);
+  const capeUrl = await go().CapeImage('og');
+  const v = Skin3D.create($('#cuStage'), { skin: s && s.skin ? s.skin : active && active.data, slim: s && (s.variant || '').toLowerCase() === 'slim', cape: capeUrl, scale: 13, drag: true, yaw: 160 });
+  const close = () => { box.hidden = true; $('#cuStage').innerHTML = ''; localStorage.setItem('ogCapeSeen', '1'); };
+  $('#cuLater').onclick = close;
+  $('#cuEquip').onclick = async () => { const e = await go().SetValticCape('og'); if (e) toast(e); else toast('OG Cape equipped'); close(); renderValticCapes(); };
+}
+setTimeout(() => checkCapeUnlock(0), 2500);

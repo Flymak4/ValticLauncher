@@ -439,6 +439,7 @@ public final class ValticHud {
         VoiceState.poll();
         Notices.poll();
         Pos.send(now);
+        ValticCapes.tick(now);
     }
 
     // ------------------------------------------------------------ position for Valtic Voice and the V badges

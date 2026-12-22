@@ -95,6 +95,8 @@
         </div>
         <button class="sect" data-sect="saved"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>Saved skins</button>
         <div class="skingrid" id="savedSkins"></div>
+        <button class="sect" data-sect="vcapes"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>Valtic Capes</button>
+        <div class="vcapes" id="valticCapes"></div>
       </div>
     </div>
   </section>
@@ -117,6 +119,16 @@
 </div>
 <div id="modal" class="modal"><div class="box" id="modalBox"></div></div>
 <div id="toast" class="toast"></div>
+<div id="capeUnlock" class="cu" hidden>
+  <div class="cu-glow"></div><div class="cu-rays"></div>
+  <div class="cu-stage" id="cuStage"></div>
+  <div class="cu-text">
+    <div class="cu-badge" id="cuBadge">OG #1 OF 10</div>
+    <h1>You unlocked the OG Cape</h1>
+    <p>One of the first 10 players on Valtic Launcher. Only 10 will ever exist, and every Valtic player will see it on your back.</p>
+    <div class="cu-btns"><button class="btn blue" id="cuEquip">Equip cape</button><button class="btn" id="cuLater">Later</button></div>
+  </div>
+</div>
 <script src="blocks.js"></script>
 <script src="skin3d.js"></script>
 <script src="app.js"></script>

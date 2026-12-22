@@ -840,3 +840,8 @@ func (a *App) PickMenuBackground() string {
 	}
 	return errStr(core.SetMenuBackground(p))
 }
+
+// Valtic capes (OG cape for the first 10 players)
+func (a *App) MyCapes() (*core.CapeInfo, error) { return core.MyCapes() }
+func (a *App) SetValticCape(id string) string      { return errStr(core.SetCape(id)) }
+func (a *App) CapeImage(id string) string          { return core.CapeImage(id) }

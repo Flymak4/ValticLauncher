@@ -461,3 +461,27 @@ body.gamerun video { display: none; }
 .swatches button.on{outline-color:#fff}
 .snote{color:var(--dim);font-size:13px}
 body.reduceMotion *,body.reduceMotion *::before,body.reduceMotion *::after{animation-duration:.001s!important;transition-duration:.001s!important}
+
+/* Valtic capes */
+.vcapes{display:flex;flex-wrap:wrap;gap:12px;padding:6px 0 18px}
+.vcapes .empty{color:#8892ae;font-size:13px}
+.vcape{width:150px;background:#151a2b;border:1px solid #232a42;border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.vcape.on{border-color:#3b66f5;box-shadow:0 0 0 1px #3b66f5 inset}
+.vcape .art{width:70px;height:112px;border-radius:4px;background-size:448px 224px;background-position:-7px -7px;image-rendering:auto;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.vcape b{font-size:13px;color:#fff}.vcape small{font-size:11px;color:#8892ae}
+.vcape button{width:100%}
+.cu{position:fixed;inset:0;z-index:9000;background:rgba(5,7,14,.86);backdrop-filter:blur(6px);display:flex;flex-direction:column;align-items:center;justify-content:center;animation:cuIn .5s ease both}
+.cu[hidden]{display:none}
+.cu-glow{position:absolute;left:50%;top:40%;width:720px;height:720px;margin:-360px 0 0 -360px;border-radius:50%;background:radial-gradient(circle,rgba(91,128,255,.5),rgba(59,102,245,.15) 40%,transparent 70%);animation:cuBurst 1.4s cubic-bezier(.2,.8,.2,1) .2s both}
+.cu-rays{position:absolute;left:50%;top:40%;width:900px;height:900px;margin:-450px 0 0 -450px;border-radius:50%;background:repeating-conic-gradient(rgba(140,170,255,.12) 0 6deg,transparent 6deg 22deg);-webkit-mask:radial-gradient(circle,#000 18%,transparent 62%);mask:radial-gradient(circle,#000 18%,transparent 62%);animation:cuSpin 24s linear infinite}
+.cu-stage{position:relative;width:320px;height:380px;animation:cuRise 1.2s cubic-bezier(.2,.9,.25,1.15) .5s both}
+.cu-text{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;max-width:620px}
+.cu-text>*{animation:cuUp .7s ease both}.cu-text>:nth-child(1){animation-delay:1.4s}.cu-text>:nth-child(2){animation-delay:1.6s}.cu-text>:nth-child(3){animation-delay:1.8s}.cu-text>:nth-child(4){animation-delay:2s}
+.cu-badge{padding:6px 14px;border-radius:999px;border:1px solid rgba(111,211,255,.45);background:rgba(59,102,245,.14);color:#9fd8ff;font-size:12px;font-weight:700;letter-spacing:2px}
+.cu h1{margin:0;font-size:44px;line-height:1.05;color:#fff}
+.cu p{margin:0;color:#aab3cc;font-size:15px;line-height:1.5}
+.cu-btns{display:flex;gap:10px;margin-top:6px}
+@keyframes cuIn{from{opacity:0}}@keyframes cuBurst{0%{transform:scale(.2);opacity:0}100%{transform:scale(1);opacity:.9}}
+@keyframes cuSpin{to{transform:rotate(360deg)}}@keyframes cuRise{0%{transform:translateY(120px) scale(.5);opacity:0}100%{transform:none}}
+@keyframes cuUp{from{transform:translateY(20px);opacity:0}}
+@media (prefers-reduced-motion: reduce){.cu,.cu-glow,.cu-rays,.cu-stage,.cu-text>*{animation:none}}
