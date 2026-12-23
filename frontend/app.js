@@ -581,9 +581,9 @@ const CAPE_NAMES = { og: 'OG Cape' };
 async function loadValticCape() {
   try {
     const ci = await go().MyCapes();
-    st.vcapes = ci;
+    st.vcapes = ci; st.vcapeErr = '';
     st.vcape = ci && ci.equipped ? await go().CapeImage(ci.equipped) : null;
-  } catch (e) { st.vcapes = null; st.vcape = null; }
+  } catch (e) { st.vcapes = null; st.vcape = null; st.vcapeErr = String(e && e.message || e || ''); }
   return st.vcapes;
 }
 async function renderValticCapes() {
@@ -591,7 +591,7 @@ async function renderValticCapes() {
   const ci = await loadValticCape();
   if (mainViewer) mainViewer.set({ cape: activeCape() });
   g.innerHTML = '';
-  if (!ci) { g.innerHTML = '<p class="empty">Sign in to Valtic friends to see your Valtic capes.</p>'; return; }
+  if (!ci) { g.innerHTML = '<p class="empty">Couldn\'t load your Valtic capes' + (st.vcapeErr ? ' (' + esc(st.vcapeErr) + ')' : '') + '. <a class="replay" id="vcRetry">Try again</a></p>'; const r = $('#vcRetry'); if (r) r.onclick = renderValticCapes; return; }
   if (!ci.owned.length) { g.innerHTML = '<p class="empty">No Valtic capes yet. The first 10 players on Valtic Launcher get the OG Cape.</p>'; return; }
   for (const id of ci.owned) {
     const url = await go().CapeImage(id), on = ci.equipped === id;

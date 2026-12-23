@@ -85,6 +85,7 @@ public final class ValticHud {
             {"bright", "Fullbright", "Utility", "See in the dark"},
             {"badges", "Valtic Badges", "Utility", "V next to Valtic players in Tab"},
             {"waypoints", "Waypoint Markers", "Utility", "Waypoints at the top of your screen"},
+            {"wavycape", "Wavy Capes", "Utility", "Capes ripple like cloth"},
             {"voicechat", "Valtic Voice", "Voice", "Proximity chat with Valtic players"},
             {"mic", "Microphone", "Voice", "Mute or unmute yourself"},
             {"ptt", "Push to Talk", "Voice", "Only send your voice while a key is held"},
@@ -95,7 +96,7 @@ public final class ValticHud {
     static {
         for (int i = 0; i < LIST.length; i++) { IDS[i] = LIST[i][0]; NAMES[i] = LIST[i][1]; }
     }
-    static final Set<String> SWITCHES = new HashSet<>(java.util.Arrays.asList("sprint", "zoom", "bright", "badges", "voicechat", "mic", "ptt", "waypoints"));
+    static final Set<String> SWITCHES = new HashSet<>(java.util.Arrays.asList("sprint", "zoom", "bright", "badges", "voicechat", "mic", "ptt", "waypoints", "wavycape"));
 
     public static boolean isHud(String id) { return !SWITCHES.contains(id); }
 
@@ -134,6 +135,7 @@ public final class ValticHud {
         for (String id : new String[]{"sprint", "zoom", "bright", "voicechat", "mic", "ptt"}) m.put(id, new Mod(false, 0, 0));
         m.put("badges", new Mod(true, 0, 0));
         m.put("waypoints", new Mod(true, 0, 0));
+        m.put("wavycape", new Mod(true, 0, 0));
         return m;
     }
 
@@ -393,6 +395,9 @@ public final class ValticHud {
     private static Object fovOrig, gammaOrig;
     private static long badgeAt, playersAt, tabAt;
     private static volatile Set<String> valticNames = new HashSet<>();
+
+    /** Wavy capes (WavyCapeMixin): on unless switched off. */
+    public static boolean wavyCapes() { Mod m = mods.get("wavycape"); return m == null || m.on; }
 
     static boolean on(String id) {
         Mod m = mods.get(id);
