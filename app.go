@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -121,6 +122,16 @@ func (a *App) startup(ctx context.Context) {
 	core.OnBridgeAction("accept", func() { a.emit("call-action", "accept") })
 	core.OnBridgeAction("decline", func() { a.emit("call-action", "decline") })
 	core.OnBridgePrefix("callstart:", func(arg string) { a.emit("call-action", "call:"+arg) })
+	// push-to-talk from the game: "talk", "quiet", "mode:1", "mode:0"
+	core.OnBridgePrefix("pvptt:", func(arg string) { a.emit("pv-ptt", arg) })
+	// volume for one player: "<name>:<percent>"
+	core.OnBridgePrefix("pvvol:", func(arg string) {
+		if i := strings.LastIndex(arg, ":"); i > 0 {
+			if n, err := strconv.Atoi(arg[i+1:]); err == nil {
+				core.SetVoiceVolume(arg[:i], n)
+			}
+		}
+	})
 }
 
 // updateLoop installs an update found at startup straight away (so a new
@@ -845,3 +856,19 @@ func (a *App) PickMenuBackground() string {
 func (a *App) MyCapes() (*core.CapeInfo, error) { return core.MyCapes() }
 func (a *App) SetValticCape(id string) string      { return errStr(core.SetCape(id)) }
 func (a *App) CapeImage(id string) string          { return core.CapeImage(id) }
+
+// Home: how many people are playing through Valtic right now
+func (a *App) PlayingNow() core.PlayingCount { return core.PlayingNow() }
+
+// News tab
+func (a *App) ValticNews() []core.NewsPost { return core.ValticNews() }
+
+// Screenshot gallery
+func (a *App) Screenshots() []core.Screenshot      { return core.ListScreenshots() }
+func (a *App) ScreenshotThumb(p string) string     { return core.ScreenshotThumb(p) }
+func (a *App) ScreenshotFull(p string) string      { return core.ScreenshotFull(p) }
+func (a *App) DeleteScreenshot(p string) string    { return errStr(core.DeleteScreenshot(p)) }
+func (a *App) ShowScreenshot(p string)             { _ = exec.Command("explorer", "/select,", p).Start() }
+
+// Valtic Voice volume for each player (percent, by lower-case name)
+func (a *App) VoiceVolumes() map[string]int { return core.VoiceVolumes() }

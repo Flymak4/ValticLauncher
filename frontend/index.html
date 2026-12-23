@@ -19,9 +19,12 @@
     <button data-tab="versions">Versions</button>
     <button data-tab="mods">Browse</button>
     <button data-tab="wardrobe">Wardrobe</button>
+    <button data-tab="news">News</button>
+    <button data-tab="shots">Screenshots</button>
     <button data-tab="settings">Settings</button>
   </nav>
   <div class="tr">
+    <div class="playing" id="playing" hidden title="People in Minecraft through Valtic right now"><i></i><b id="playingN">0</b><span id="playingL">playing now</span></div>
     <button id="updateBtn" class="update" hidden><span class="snow"></span><span class="ulabel">Update now</span></button>
     <button id="acct" class="avatar" title="Sign in"><canvas id="acctHead" width="8" height="8"></canvas></button>
     <button class="win" id="wMin" title="Minimise"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
@@ -100,6 +103,14 @@
       </div>
     </div>
   </section>
+  <section id="news" class="page">
+    <div class="pagehead"><h2>News</h2><div class="kinds" id="newsKinds"><button data-n="valtic" class="on">Valtic</button><button data-n="mc">Minecraft</button></div></div>
+    <div class="newswrap scroll" id="newsList"></div>
+  </section>
+  <section id="shots" class="page">
+    <div class="pagehead"><h2>Screenshots</h2><select id="shotInst"><option value="">All versions</option></select><span class="hint" id="shotCount"></span><button class="btn" id="shotRefresh">Refresh</button></div>
+    <div class="shotgrid scroll" id="shotGrid"></div>
+  </section>
   <section id="settings" class="page">
     <div class="pagehead"><h2>Settings</h2></div>
     <div class="setwrap scroll" id="setWrap"></div>
@@ -119,6 +130,10 @@
 </div>
 <div id="modal" class="modal"><div class="box" id="modalBox"></div></div>
 <div id="toast" class="toast"></div>
+<div id="shotView" class="shotview" hidden>
+  <img id="shotImg" alt="">
+  <div class="svbar"><span id="shotName"></span><span class="svbtns"><button class="btn" id="shotPrev">&#8249;</button><button class="btn" id="shotNext">&#8250;</button><button class="btn" id="shotShow">Show in folder</button><button class="btn danger" id="shotDel">Delete</button><button class="btn" id="shotClose">Close</button></span></div>
+</div>
 <div id="capeUnlock" class="cu" hidden>
   <div class="cu-glow"></div><div class="cu-rays"></div>
   <div class="cu-stage" id="cuStage"></div>
@@ -134,5 +149,6 @@
 <script src="app.js"></script>
 <script src="friends.js"></script>
 <script src="settings.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>

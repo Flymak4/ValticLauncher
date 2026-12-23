@@ -327,7 +327,10 @@ public class ValticScreen extends Screen {
     }
 
     private static int voiceTicks;
-    private static boolean vHeld = true;
+    private static boolean vHeld = true, wpHeld = true, pttMode;
+    private static long pttSent;
+    /** Push-to-talk key held right now (the voice HUD shows "Talking"). */
+    public static volatile boolean pttHeld;
     static final int[] K_V = {86, 25};
 
     /** Valtic Voice: tell the launcher where we are on a server (5 times a second); V mutes. */
@@ -341,6 +344,20 @@ public class ValticScreen extends Screen {
 //#endif
             if (v && !vHeld && free) Bridge.action("pvmute");
             vHeld = v;
+            // push to talk: tell the launcher when the key goes down/up, and every few seconds whether it's on
+            boolean pttOn = ValticHud.on("ptt");
+            boolean p = pttOn && free && keyDown(ValticHud.key("ptt"));
+            if (p != pttHeld) { pttHeld = p; Bridge.action(p ? "pvptt:talk" : "pvptt:quiet"); }
+            long nowMs = System.currentTimeMillis();
+            if (pttOn != pttMode || nowMs - pttSent > 3000) {
+                pttMode = pttOn;
+                pttSent = nowMs;
+                Bridge.action(pttOn ? "pvptt:mode:1" : "pvptt:mode:0");
+            }
+            // add a waypoint where you stand
+            boolean w = keyDown(ValticHud.key("waypoint"));
+            if (w && !wpHeld && free && mc.player != null) ValticMap.addHere();
+            wpHeld = w;
             if (++voiceTicks % 4 != 0 || mc.player == null || mc.level == null) return;
             net.minecraft.client.multiplayer.ServerData sd = mc.getCurrentServer();
             if (sd == null || mc.isLocalServer()) return;

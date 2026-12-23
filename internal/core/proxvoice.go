@@ -102,8 +102,9 @@ func registerVoiceRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.Ha
 	}))
 	mux.HandleFunc("/voice/state", auth(func(w http.ResponseWriter, r *http.Request) {
 		pvMu.Lock()
-		st := map[string]any{"on": PvOn, "muted": PvMuted, "near": PvNear}
+		st := map[string]any{"on": PvOn, "muted": PvMuted, "near": PvNear, "players": append([]string{}, pvNames...)}
 		pvMu.Unlock()
+		st["vols"] = VoiceVolumes()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(st)
 	}))

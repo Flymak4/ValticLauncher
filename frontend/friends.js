@@ -409,12 +409,16 @@ const CALL = {
 // ---------- Valtic Voice: proximity chat in game, only between Valtic Launcher players ----------
 const PV = {
   server: '', room: '', me: '', stream: null, ac: null, peers: new Map(), pos: null, others: new Map(), muted: false, asked: new Map(),
+  ptt: false, talk: false, vols: {},
+  micOn() { return !this.muted && (!this.ptt || this.talk); },
+  applyMic() { if (this.stream) this.stream.getAudioTracks().forEach(t => t.enabled = this.micOn()); },
+  vol(id) { const o = this.others.get(id), n = o && o.profiles && o.profiles.name ? o.profiles.name.toLowerCase() : ''; const v = this.vols[n]; return v == null ? 1 : v / 100; },
   on() { try { return localStorage.getItem('pv') !== 'off'; } catch (e) { return true; } },
 
   async mic() {
     if (this.stream) return this.stream;
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(), video: false });
-    this.stream.getAudioTracks().forEach(t => t.enabled = !this.muted);
+    this.applyMic();
     return this.stream;
   },
 
@@ -460,7 +464,7 @@ const PV = {
       const o = this.others.get(id); if (!o || !p.gain) continue;
       const d = this.dist(me, o);
       const v = o.dim !== me.dim ? 0 : Math.max(0, Math.min(1, 1 - (d - 4) / 20));
-      p.gain.gain.setTargetAtTime(v * v, this.ac.currentTime, 0.08);
+      p.gain.gain.setTargetAtTime(v * v * this.vol(id), this.ac.currentTime, 0.08);
       const yaw = me.yaw * Math.PI / 180, dx = o.x - me.x, dz = o.z - me.z, len = Math.hypot(dx, dz) || 1;
       const pan = (dx * -Math.cos(yaw) + dz * -Math.sin(yaw)) / len;
       p.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan * 0.8)), this.ac.currentTime, 0.08);
@@ -527,7 +531,7 @@ const PV = {
 
   toggleMute() {
     this.muted = !this.muted;
-    if (this.stream) this.stream.getAudioTracks().forEach(t => t.enabled = !this.muted);
+    this.applyMic();
     toast(this.muted ? 'Valtic Voice: mic off' : 'Valtic Voice: mic on');
     this.report();
   },
@@ -599,6 +603,13 @@ function build() {
   rt.EventsOn('pv-peers', d => PV.update(d));
   rt.EventsOn('pv-pos', p => { PV.pos = p; PV.mix(); PV.report(); });
   rt.EventsOn('pv-mute', () => PV.toggleMute());
+  rt.EventsOn('pv-ptt', a => {
+    if (a === 'talk') PV.talk = true; else if (a === 'quiet') PV.talk = false;
+    else if (a === 'mode:1') PV.ptt = true; else if (a === 'mode:0') { PV.ptt = false; PV.talk = false; }
+    PV.applyMic();
+  });
+  rt.EventsOn('pv-vol', d => { if (d.pct === 100) delete PV.vols[d.name]; else PV.vols[d.name] = d.pct; PV.mix(); });
+  go().VoiceVolumes().then(v => { PV.vols = v || {}; }).catch(() => {});
   rt.EventsOn('pv-set', on => {
     try { localStorage.setItem('pv', on ? 'on' : 'off'); } catch (e) {}
     if (!on) PV.stop();

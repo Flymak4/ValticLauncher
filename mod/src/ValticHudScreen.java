@@ -173,16 +173,17 @@ public class ValticHudScreen extends Screen {
         // category tabs
         int tx = px + 10, tyy = py + 26;
         for (String c : CATS) {
-            int w = font.width(c) + 14;
+            int w = font.width(c) + 10;
             boolean act = c.equals(cat), hov = in(tx, tyy, w, 14);
             g.fill(tx, tyy, tx + w, tyy + 14, act ? 0xFF3B66F5 : hov ? 0x30FFFFFF : 0x14FFFFFF);
-            str(g, c, tx + 7, tyy + 3, act ? 0xFFFFFFFF : 0xFFB4BCD3);
-            if (hov && click) { cat = c; page = 0; opt = null; }
-            tx += w + 4;
+            str(g, c, tx + 5, tyy + 3, act ? 0xFFFFFFFF : 0xFFB4BCD3);
+            if (hov && click) { cat = c; page = 0; opt = null; subPage = 0; }
+            tx += w + 3;
         }
 
         List<String> shown = new ArrayList<>();
-        if (!cat.equals("Hotkeys") && !cat.equals("Capes")) for (String[] r : ValticHud.LIST) if (cat.equals("All") || r[2].equals(cat)) shown.add(r[0]);
+        boolean special = SPECIAL.contains(cat);
+        if (!special) for (String[] r : ValticHud.LIST) if (cat.equals("All") || r[2].equals(cat)) shown.add(r[0]);
         int cols = 4, rows = 3, gap = 5, per = cols * rows;
         int pages = Math.max(1, (shown.size() + per - 1) / per);
         page = Math.min(page, pages - 1);
@@ -230,10 +231,14 @@ public class ValticHudScreen extends Screen {
             if (button(g, cxm + 30, ay, 16, 12, ">", false)) page = (page + 1) % pages;
         }
 
+        if (cat.equals("Voice")) drawVolumes(g, px, gy + ch + gap + 2, pw);
+
         // settings for one element
         int oy = gy + rows * (ch + gap) + 14;
-        g.fill(px + 10, oy, px + pw - 10, oy + 1, 0x20FFFFFF);
-        if ("zoom".equals(opt)) {
+        if (!special) g.fill(px + 10, oy, px + pw - 10, oy + 1, 0x20FFFFFF);
+        if (special) {
+            // the tab draws its own page below
+        } else if ("zoom".equals(opt)) {
             ValticHud.Mod m = ValticHud.mods.get(opt);
             str(g, "Zoom", px + 12, oy + 10, 0xFFFFFFFF);
             int bx = px + 12 + font.width("Zoom") + 10;
@@ -284,6 +289,8 @@ public class ValticHudScreen extends Screen {
 
         if (cat.equals("Hotkeys")) drawHotkeys(g, px, py, pw);
         if (cat.equals("Capes")) drawCapes(g, px, py, pw);
+        if (cat.equals("Crosshair")) drawCrosshair(g, px, py, pw);
+        if (cat.equals("Map")) drawMap(g, px, py, pw);
 
         int by = py + ph - 24;
         if (button(g, px + 10, by, 110, 16, "Edit HUD layout", true)) { editing = true; opt = null; }
@@ -331,12 +338,12 @@ public class ValticHudScreen extends Screen {
         for (Object[] h : ValticHud.HOTKEYS) {
             String id = (String) h[0];
             boolean on = id.equals(listening);
-            g.fill(px + 10, y, px + pw - 10, y + 22, 0x14FFFFFF);
-            str(g, (String) h[1], px + 18, y + 7, 0xFFFFFFFF);
+            g.fill(px + 10, y, px + pw - 10, y + 20, 0x14FFFFFF);
+            str(g, (String) h[1], px + 18, y + 6, 0xFFFFFFFF);
             String label = on ? "Press a key..." : ValticHud.keyName(id);
             int bw = Math.max(70, font.width(label) + 16), bx = px + pw - 18 - bw;
-            if (button(g, bx, y + 3, bw, 16, label, on)) { listening = on ? null : id; waitRelease = true; }
-            y += 26;
+            if (button(g, bx, y + 2, bw, 16, label, on)) { listening = on ? null : id; waitRelease = true; }
+            y += 23;
         }
         str(g, clip(listening != null ? "Press the key you want." : "Click a key to change it.", pw - 140), px + 18, y + 6, 0xFF6E7690);
         if (button(g, px + pw - 88, y + 2, 70, 16, "Reset keys", false)) { ValticHud.resetKeys(); listening = null; }
@@ -350,7 +357,165 @@ public class ValticHudScreen extends Screen {
         }
     }
 
-    private static final String[] CATS = {"All", "HUD", "PvP", "Utility", "Voice", "Hotkeys", "Capes"};
+    private static final String[] CATS = {"All", "HUD", "PvP", "Utility", "Voice", "Crosshair", "Map", "Hotkeys", "Capes"};
+    private static final java.util.Set<String> SPECIAL = new java.util.HashSet<>(java.util.Arrays.asList("Crosshair", "Map", "Hotkeys", "Capes"));
+    private static int subPage;
+
+    // ---------------------------------------------------------------- Voice: volume for each player
+    private void drawVolumes(GG g, int px, int y, int pw) {
+        ValticHud.VoiceState vs = ValticHud.VoiceState.cur;
+        str(g, "Player volume", px + 12, y + 2, 0xFFFFFFFF);
+        List<String> ps = vs.players == null ? new ArrayList<>() : vs.players;
+        if (ps.isEmpty()) {
+            str(g, clip("Valtic players on this server show up here so you can turn them up or down.", pw - 24), px + 12, y + 16, 0xFF6E7690);
+            return;
+        }
+        int per = 3, pages = (ps.size() + per - 1) / per;
+        subPage = Math.min(subPage, pages - 1);
+        if (pages > 1) {
+            if (button(g, px + pw - 58, y, 16, 12, "<", false)) subPage = (subPage + pages - 1) % pages;
+            if (button(g, px + pw - 28, y, 16, 12, ">", false)) subPage = (subPage + 1) % pages;
+        }
+        int ry = y + 14;
+        for (int i = subPage * per; i < Math.min(ps.size(), subPage * per + per); i++) {
+            String n = ps.get(i), key = n.toLowerCase(java.util.Locale.ROOT);
+            Integer v0 = vs.vols == null ? null : vs.vols.get(key);
+            int v = v0 == null ? 100 : v0;
+            g.fill(px + 10, ry, px + pw - 10, ry + 18, 0x14FFFFFF);
+            str(g, clip(n, pw - 200), px + 16, ry + 5, v == 0 ? 0xFF8892AE : 0xFFFFFFFF);
+            int bx = px + pw - 176;
+            int nv = v;
+            if (button(g, bx, ry + 2, 14, 14, "-", false)) nv = Math.max(0, v - 10);
+            String pct = v + "%";
+            // little bar showing the level (0-200%)
+            g.fill(bx + 18, ry + 8, bx + 78, ry + 10, 0x30FFFFFF);
+            g.fill(bx + 18, ry + 8, bx + 18 + v * 60 / 200, ry + 10, v == 0 ? 0xFFFF6B6B : 0xFF3B66F5);
+            str(g, pct, bx + 82, ry + 5, 0xFFB4BCD3);
+            if (button(g, bx + 108, ry + 2, 14, 14, "+", false)) nv = Math.min(200, v + 10);
+            if (button(g, bx + 126, ry + 2, 40, 14, v == 0 ? "Unmute" : "Mute", false)) nv = v == 0 ? 100 : 0;
+            if (nv != v) {
+                java.util.Map<String, Integer> m = vs.vols == null ? new java.util.HashMap<>() : new java.util.HashMap<>(vs.vols);
+                m.put(key, nv);
+                vs.vols = m;
+                Bridge.action("pvvol:" + n + ":" + nv);
+            }
+            ry += 21;
+        }
+    }
+
+    // ---------------------------------------------------------------- Crosshair editor
+    private void drawCrosshair(GG g, int px, int py, int pw) {
+        ValticCross.load();
+        ValticCross.Cfg c = ValticCross.cfg;
+        int y = py + 48;
+        // preview
+        int pv = 92;
+        g.fill(px + 12, y, px + 12 + pv, y + pv, 0xFF5A7A4A);
+        g.fill(px + 12, y + pv / 2, px + 12 + pv, y + pv, 0xFF6B5A44);
+        g.fill(px + 12, y, px + 12 + pv, y + 1, 0x30FFFFFF);
+        ValticCross.drawAt(g, px + 12 + pv / 2, y + pv / 2, c);
+        str(g, "Preview", px + 12 + (pv - font.width("Preview")) / 2, y + pv + 4, 0xFF6E7690);
+
+        int lx = px + 20 + pv, bw = 62, rx = px + pw - 12 - bw;
+        String[][] rows = {
+                {"Valtic crosshair", c.on ? "On" : "Off"},
+                {"Style", ValticCross.STYLES[Math.floorMod(c.style, ValticCross.STYLES.length)]},
+                {"Size", String.valueOf(c.size)},
+                {"Gap", String.valueOf(c.gap)},
+                {"Thickness", String.valueOf(c.thick)},
+                {"Colour", ValticCross.COLOR_NAMES[Math.floorMod(c.color, ValticCross.COLORS.length)]},
+                {"Outline", c.outline ? "On" : "Off"},
+                {"Centre dot", c.dot ? "On" : "Off"},
+        };
+        boolean changed = false, tweak = false;
+        for (int i = 0; i < rows.length; i++) {
+            int ry = y + i * 19;
+            g.fill(lx, ry, px + pw - 10, ry + 17, 0x14FFFFFF);
+            str(g, rows[i][0], lx + 6, ry + 5, 0xFFFFFFFF);
+            boolean num = i >= 2 && i <= 4;
+            if (num) {
+                if (button(g, rx, ry + 2, 14, 13, "-", false)) { step(c, i, -1); changed = tweak = true; }
+                str(g, rows[i][1], rx + 31 - font.width(rows[i][1]) / 2, ry + 5, 0xFFFFFFFF);
+                if (button(g, rx + bw - 14, ry + 2, 14, 13, "+", false)) { step(c, i, 1); changed = tweak = true; }
+            } else {
+                if (button(g, rx, ry + 2, bw, 13, rows[i][1], i == 0 && c.on)) {
+                    if (i == 0) c.on = !c.on;
+                    else if (i == 1) c.style = (c.style + 1) % ValticCross.STYLES.length;
+                    else if (i == 5) c.color = (c.color + 1) % ValticCross.COLORS.length;
+                    else if (i == 6) c.outline = !c.outline;
+                    else if (i == 7) c.dot = !c.dot;
+                    changed = true;
+                    tweak = i != 0;
+                }
+                if (i == 5) g.fill(rx + 2, ry + 13, rx + bw - 2, ry + 15, ValticCross.COLORS[Math.floorMod(c.color, ValticCross.COLORS.length)]);
+            }
+        }
+        if (changed) { if (tweak) c.on = true; ValticCross.save(); }
+        if (button(g, px + 12, y + pv + 16, pv, 15, "Reset", false)) ValticCross.reset();
+    }
+
+    private static void step(ValticCross.Cfg c, int row, int d) {
+        if (row == 2) c.size = Math.max(1, Math.min(20, c.size + d));
+        if (row == 3) c.gap = Math.max(0, Math.min(12, c.gap + d));
+        if (row == 4) c.thick = Math.max(1, Math.min(4, c.thick + d));
+    }
+
+    // ---------------------------------------------------------------- Map: minimap + waypoints
+    private void drawMap(GG g, int px, int py, int pw) {
+        int y = py + 48;
+        ValticHud.Mod mm = ValticHud.mods.get("minimap"), wm = ValticHud.mods.get("waypoints");
+        if (button(g, px + 12, y, 86, 15, mm != null && mm.on ? "Minimap: On" : "Minimap: Off", mm != null && mm.on)) {
+            if (mm != null) { mm.on = !mm.on; ValticHud.save(); }
+        }
+        if (button(g, px + 102, y, 100, 15, wm != null && wm.on ? "Markers: On" : "Markers: Off", wm != null && wm.on)) {
+            if (wm != null) { wm.on = !wm.on; ValticHud.save(); }
+        }
+        if (button(g, px + pw - 92, y, 80, 15, "+ Add here", true)) ValticMap.addHere();
+        y += 22;
+        String w = ValticMap.world();
+        str(g, clip(w == null ? "Join a world to use waypoints" : "Waypoints  ·  " + w.replace("world:", "") + "  ·  " + ValticHud.keyName("waypoint") + " adds one", pw - 24), px + 12, y, 0xFF8892AE);
+        y += 12;
+        if (w == null) return;
+        List<ValticMap.Waypoint> l = ValticMap.here();
+        if (l.isEmpty()) { str(g, clip("No waypoints yet. Press " + ValticHud.keyName("waypoint") + " in game or click Add here.", pw - 24), px + 12, y + 6, 0xFF6E7690); return; }
+        int per = 6, pages = (l.size() + per - 1) / per;
+        subPage = Math.min(subPage, pages - 1);
+        if (pages > 1) {
+            String pg = (subPage + 1) + "/" + pages;
+            if (button(g, px + pw - 70, y - 12, 14, 11, "<", false)) subPage = (subPage + pages - 1) % pages;
+            str(g, pg, px + pw - 52, y - 10, 0xFFB4BCD3);
+            if (button(g, px + pw - 26, y - 12, 14, 11, ">", false)) subPage = (subPage + 1) % pages;
+        }
+        String d = ValticMap.dim();
+        ValticMap.Waypoint del = null;
+        for (int i = subPage * per; i < Math.min(l.size(), subPage * per + per); i++) {
+            ValticMap.Waypoint wp = l.get(i);
+            int ry = y + (i - subPage * per) * 20;
+            g.fill(px + 10, ry, px + pw - 10, ry + 18, 0x14FFFFFF);
+            int col = ValticMap.COLORS[Math.floorMod(wp.color, ValticMap.COLORS.length)];
+            // colour swatch: click to change
+            boolean sh = in(px + 14, ry + 4, 10, 10);
+            g.fill(px + 14, ry + 4, px + 24, ry + 14, sh ? 0xFFFFFFFF : 0xFF000000);
+            g.fill(px + 15, ry + 5, px + 23, ry + 13, col);
+            if (sh && click) { wp.color = (wp.color + 1) % ValticMap.COLORS.length; ValticMap.save(); }
+            // name: click to pick another name
+            boolean nh = in(px + 28, ry, 90, 18);
+            str(g, clip(wp.name, 88), px + 30, ry + 5, nh ? 0xFF9FB8FF : 0xFFFFFFFF);
+            if (nh && click) { wp.name = nextName(wp.name); ValticMap.save(); }
+            String where = wp.x + ", " + wp.y + ", " + wp.z + (d.equals(wp.dim) ? "  ·  " + Math.round(ValticMap.distance(wp)) + "m" : "  ·  " + wp.dim.replace("the_", ""));
+            str(g, clip(where, pw - 240), px + 122, ry + 5, 0xFF8892AE);
+            if (button(g, px + pw - 84, ry + 2, 44, 14, wp.show ? "Shown" : "Hidden", wp.show)) { wp.show = !wp.show; ValticMap.save(); }
+            if (button(g, px + pw - 36, ry + 2, 22, 14, "x", false)) del = wp;
+        }
+        if (del != null) ValticMap.remove(del);
+        str(g, clip("Click a name to rename it, the square to change colour.", pw - 24), px + 12, y + per * 20 + 2, 0xFF5E6683);
+    }
+
+    private static String nextName(String cur) {
+        String[] n = ValticMap.NAMES;
+        for (int i = 0; i < n.length; i++) if (n[i].equals(cur)) return n[(i + 1) % n.length];
+        return n[0];
+    }
     private static String cat = "All";
     private static int page;
 
@@ -408,6 +573,7 @@ public class ValticHudScreen extends Screen {
             case "clock": return java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
             case "voicechat": return !vs.on ? "Off: nobody can hear you" : vs.near + " Valtic players nearby";
             case "mic": return !vs.on ? "Valtic Voice is off" : vs.muted ? "Muted (or press V)" : "Live (V to mute)";
+            case "ptt": return "Hold " + ValticHud.keyName("ptt") + " to talk";
             default: return ValticHud.info(id)[3];
         }
     }

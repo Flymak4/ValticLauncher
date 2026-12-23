@@ -79,12 +79,15 @@ public final class ValticHud {
             {"speed", "Speed", "HUD", "Blocks per second"},
             {"food", "Saturation", "HUD", "Hunger and saturation"},
             {"memory", "Memory Usage", "HUD", "RAM the game is using"},
+            {"minimap", "Minimap", "HUD", "Map of what's around you"},
             {"sprint", "Toggle Sprint", "Utility", "Always sprint when moving"},
             {"zoom", "Zoom", "Utility", "Smooth zoom, scroll to zoom further"},
             {"bright", "Fullbright", "Utility", "See in the dark"},
             {"badges", "Valtic Badges", "Utility", "V next to Valtic players in Tab"},
+            {"waypoints", "Waypoint Markers", "Utility", "Waypoints at the top of your screen"},
             {"voicechat", "Valtic Voice", "Voice", "Proximity chat with Valtic players"},
             {"mic", "Microphone", "Voice", "Mute or unmute yourself"},
+            {"ptt", "Push to Talk", "Voice", "Only send your voice while a key is held"},
             {"voice", "Voice HUD", "Voice", "Shows voice status on screen"},
     };
     public static final String[] IDS = new String[LIST.length];
@@ -92,7 +95,7 @@ public final class ValticHud {
     static {
         for (int i = 0; i < LIST.length; i++) { IDS[i] = LIST[i][0]; NAMES[i] = LIST[i][1]; }
     }
-    static final Set<String> SWITCHES = new HashSet<>(java.util.Arrays.asList("sprint", "zoom", "bright", "badges", "voicechat", "mic"));
+    static final Set<String> SWITCHES = new HashSet<>(java.util.Arrays.asList("sprint", "zoom", "bright", "badges", "voicechat", "mic", "ptt", "waypoints"));
 
     public static boolean isHud(String id) { return !SWITCHES.contains(id); }
 
@@ -127,8 +130,10 @@ public final class ValticHud {
         m.put("food", new Mod(false, 0.006f, 0.53f));
         m.put("memory", new Mod(false, 0.93f, 0.11f));
         m.put("voice", new Mod(true, 0.006f, 0.92f));
-        for (String id : new String[]{"sprint", "zoom", "bright", "voicechat", "mic"}) m.put(id, new Mod(false, 0, 0));
+        m.put("minimap", new Mod(false, 0.86f, 0.17f));
+        for (String id : new String[]{"sprint", "zoom", "bright", "voicechat", "mic", "ptt"}) m.put(id, new Mod(false, 0, 0));
         m.put("badges", new Mod(true, 0, 0));
+        m.put("waypoints", new Mod(true, 0, 0));
         return m;
     }
 
@@ -440,6 +445,7 @@ public final class ValticHud {
         Notices.poll();
         Pos.send(now);
         ValticCapes.tick(now);
+        try { ValticMap.tick(now); } catch (Throwable ignored) {}
     }
 
     // ------------------------------------------------------------ position for Valtic Voice and the V badges
@@ -534,6 +540,8 @@ public final class ValticHud {
             {"menu", "Open Valtic menu", 344, 229, "R-SHIFT"},
             {"mute", "Mute voice chat", 86, 25, "V"},
             {"zoom", "Zoom", 67, 6, "C"},
+            {"ptt", "Push to talk (hold)", 66, 5, "B"},
+            {"waypoint", "Add waypoint here", 78, 17, "N"},
     };
     static final Map<String, int[]> keys = new LinkedHashMap<>();
     static final Map<String, String> keyNames = new LinkedHashMap<>();
@@ -683,6 +691,8 @@ public final class ValticHud {
     static final class VoiceState {
         boolean on = true, muted;
         int near;
+        List<String> players;
+        Map<String, Integer> vols;
         static volatile VoiceState cur = new VoiceState();
         private static long at;
 
@@ -735,6 +745,8 @@ public final class ValticHud {
         load();
         tick();
         drawAll(g, false, -1, -1, null);
+        try { ValticMap.drawMarkers(g); } catch (Throwable ignored) {}
+        try { ValticCross.draw(g); } catch (Throwable ignored) {}
     }
 
     static boolean editingNow;
@@ -1042,11 +1054,20 @@ public final class ValticHud {
                     VoiceState v = VoiceState.cur;
                     boolean show = v.on && v.near > 0;
                     if (!show && !editingNow) { w = 0; h = 0; break; }
-                    String s = v.muted ? "Voice  ·  Mic muted" : "Voice  ·  " + Math.max(1, v.near) + " in range";
+                    boolean ptt = on("ptt"), talking = ptt && ValticScreen.pttHeld;
+                    String s = v.muted ? "Voice  ·  Mic muted"
+                            : ptt && !talking ? "Voice  ·  Hold " + keyName("ptt") + " to talk"
+                            : talking ? "Voice  ·  Talking" : "Voice  ·  " + Math.max(1, v.near) + " in range";
                     w = tw(s) + 16;
                     box(g, w, h, m.bg);
-                    g.fill(5, 5, 9, 9, v.muted ? 0xFFFF6B6B : 0xFF4ADE80);
+                    g.fill(5, 5, 9, 9, v.muted ? 0xFFFF6B6B : ptt && !talking ? 0xFFFFC857 : 0xFF4ADE80);
                     str(g, s, 12, 3, col);
+                    break;
+                }
+                case "minimap": {
+                    int[] wh = ValticMap.drawMinimap(g, m.bg, col);
+                    w = wh[0];
+                    h = wh[1];
                     break;
                 }
                 default:
