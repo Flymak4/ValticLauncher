@@ -598,21 +598,24 @@ async function renderValticCapes() {
     const c = document.createElement('div'); c.className = 'vcape' + (on ? ' on' : '');
     c.innerHTML = `<div class="art" style="background-image:url('${url}')"></div><b>${esc(CAPE_NAMES[id] || id)}</b>${id === 'og' && ci.rank ? `<small>#${ci.rank} of 10</small>` : ''}<button class="btn ${on ? '' : 'blue'}">${on ? 'Take off' : 'Equip'}</button>`;
     $('button', c).onclick = async () => { const e = await go().SetValticCape(on ? '' : id); if (e) toast(e); else { toast(on ? 'Cape taken off' : 'Cape equipped'); renderValticCapes(); } };
+    if (id === 'og') { const r = document.createElement('a'); r.className = 'replay'; r.textContent = 'Watch unlock'; r.onclick = () => checkCapeUnlock(0, true); c.append(r); }
     g.append(c);
   }
 }
 // First launch as one of the first 10: the unlock animation
-async function checkCapeUnlock(tries) {
+async function checkCapeUnlock(tries, force) {
   let ci = null;
   try { ci = await loadValticCape(); } catch (e) {}
-  if (!ci) { if ((tries || 0) < 20) setTimeout(() => checkCapeUnlock((tries || 0) + 1), 6000); return; }
-  if (!ci.owned.includes('og') || localStorage.getItem('ogCapeSeen')) return;
+  // not signed in to Valtic friends yet: keep checking (it can take a while after start-up)
+  if (!ci) { if (!force && (tries || 0) < 120) setTimeout(() => checkCapeUnlock((tries || 0) + 1), 10000); return; }
+  if (!ci.owned.includes('og') || (!force && localStorage.getItem('ogCapeSeen2'))) return;
+  if (!$('#capeUnlock').hidden) return;
   const box = $('#capeUnlock'); box.hidden = false;
   $('#cuBadge').textContent = 'OG #' + (ci.rank || 1) + ' OF 10';
   const s = st.session, active = (st.skins || []).find(k => k.active);
   const capeUrl = await go().CapeImage('og');
   const v = Skin3D.create($('#cuStage'), { skin: s && s.skin ? s.skin : active && active.data, slim: s && (s.variant || '').toLowerCase() === 'slim', cape: capeUrl, scale: 13, drag: true, yaw: 160 });
-  const close = () => { box.hidden = true; $('#cuStage').innerHTML = ''; localStorage.setItem('ogCapeSeen', '1'); };
+  const close = () => { box.hidden = true; $('#cuStage').innerHTML = ''; localStorage.setItem('ogCapeSeen2', '1'); };
   $('#cuLater').onclick = close;
   $('#cuEquip').onclick = async () => { const e = await go().SetValticCape('og'); if (e) toast(e); else toast('OG Cape equipped'); close(); renderValticCapes(); };
 }

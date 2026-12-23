@@ -521,3 +521,4 @@ body.reduceMotion *,body.reduceMotion *::before,body.reduceMotion *::after{anima
 .svbar{display:flex;align-items:center;gap:14px;width:100%;max-width:1100px}
 .svbar #shotName{color:var(--dim);font-size:13px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .svbtns{display:flex;gap:6px}
+.vcape .replay{font-size:12px;color:#9fb2ff;cursor:pointer;text-align:center;margin-top:2px}.vcape .replay:hover{text-decoration:underline}
