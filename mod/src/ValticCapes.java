@@ -54,16 +54,75 @@ public final class ValticCapes {
         t.start();
     }
 
+    /** Capes are drawn on players on these versions (CapeMixin); elsewhere you can still equip them. */
+//#if MC>=12002 && MC<12109
+    public static final boolean SHOWS_HERE = true;
+//#else
+    public static final boolean SHOWS_HERE = false;
+//#endif
+
+    /** Last result of Equip / Take off, shown in the Capes tab. */
+    static volatile String status = "";
+    static volatile long statusAt;
+    static volatile boolean busy;
+
     /** Wear a cape ("" takes it off). */
     static void set(String id) {
+        busy = true;
+        status = id.isEmpty() ? "Taking it off..." : "Equipping...";
+        statusAt = System.currentTimeMillis();
         Thread t = new Thread(() -> {
-            Bridge.get("/cape/set?id=" + java.net.URLEncoder.encode(id, java.nio.charset.StandardCharsets.UTF_8));
-            at = 0; mineAt = 0;
+            HttpResponse<String> r = Bridge.get("/cape/set?id=" + java.net.URLEncoder.encode(id, java.nio.charset.StandardCharsets.UTF_8));
+            boolean ok = r != null && r.statusCode() / 100 == 2;
+            if (ok) {
+                Mine m = mine;
+                if (m != null) m.equipped = id;
+                // show it on yourself right away instead of waiting for the next poll
+                try {
+                    String me = ValticHud.profName(Minecraft.getInstance().player.getGameProfile()).toLowerCase();
+                    Map<String, String> w = new HashMap<>(wearing);
+                    if (id.isEmpty()) w.remove(me); else w.put(me, id);
+                    wearing = w;
+                } catch (Throwable ignored) {
+                }
+                status = id.isEmpty() ? "Cape taken off." : SHOWS_HERE ? "Equipped! Every Valtic player can see it." : "Equipped! It shows on 1.20.4 to 1.21.8 for now.";
+            } else {
+                String why = r == null ? "the launcher isn't answering" : r.body() == null || r.body().isBlank() ? "error " + r.statusCode() : r.body().trim();
+                status = "Couldn't change your cape: " + why;
+            }
+            statusAt = System.currentTimeMillis();
+            busy = false;
+            at = 0;
+            mineAt = System.currentTimeMillis();
         }, "valtic-capes-set");
         t.setDaemon(true);
         t.start();
-        Mine m = mine;
-        if (m != null) m.equipped = id;
+    }
+
+    // ---- small pictures of the capes for the menu (a grid of colours from the launcher) ----
+    static final class Preview { int w, h; int[] px; }
+    private static final Map<String, Preview> previews = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<String> previewLoading = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    static Preview preview(String id) {
+        Preview p = previews.get(id);
+        if (p != null) return p;
+        if (previewLoading.add(id)) {
+            Thread t = new Thread(() -> {
+                HttpResponse<String> r = Bridge.get("/cape/preview?id=" + id);
+                try {
+                    if (r != null && r.statusCode() == 200) {
+                        Preview pv = new Gson().fromJson(r.body(), Preview.class);
+                        if (pv != null && pv.px != null && pv.px.length == pv.w * pv.h) { previews.put(id, pv); return; }
+                    }
+                } catch (Throwable ignored) {
+                }
+                previewLoading.remove(id);
+            }, "valtic-cape-preview");
+            t.setDaemon(true);
+            t.start();
+        }
+        return null;
     }
 
     static String wornBy(String name) {

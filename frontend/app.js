@@ -458,7 +458,7 @@ $('#acct').onclick = () => {
 
 // ---------- Wardrobe ----------
 let mainViewer = null, editViewer = null;
-const activeCape = () => { if (st.vcape) return st.vcape; const s = st.session; const c = s && s.capes.find(c => c.active); return c ? c.url : null; };
+const activeCape = () => { if (st.vcape) return st.vcape; const s = st.session; const c = s && (s.capes || []).find(c => c.active); return c ? c.url : null; };
 async function openWardrobe() {
   const s = st.session;
   $('#wName').textContent = s ? s.name : 'Not signed in';
@@ -589,7 +589,7 @@ async function loadValticCape() {
 async function renderValticCapes() {
   const g = $('#valticCapes'); if (!g) return;
   const ci = await loadValticCape();
-  if (mainViewer) mainViewer.set({ cape: activeCape() });
+  try { if (mainViewer) mainViewer.set({ cape: activeCape() }); } catch (e) {}
   g.innerHTML = '';
   if (!ci) { g.innerHTML = '<p class="empty">Couldn\'t load your Valtic capes' + (st.vcapeErr ? ' (' + esc(st.vcapeErr) + ')' : '') + '. <a class="replay" id="vcRetry">Try again</a></p>'; const r = $('#vcRetry'); if (r) r.onclick = renderValticCapes; return; }
   if (!ci.owned.length) { g.innerHTML = '<p class="empty">No Valtic capes yet. The first 10 players on Valtic Launcher get the OG Cape.</p>'; return; }

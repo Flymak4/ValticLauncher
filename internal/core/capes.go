@@ -1,9 +1,12 @@
 package core
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	_ "image/png"
 	"net/http"
 	"strings"
 	"sync"
@@ -121,7 +124,49 @@ func equippedCapes() map[string]string {
 	return capeMap
 }
 
+// capePreview is the back of a cape as a small grid of ARGB colours, so the game menu can
+// draw a picture of it with plain rectangles (works the same on every version).
+func capePreview(id string, w, h int) []int32 {
+	b, ok := capeTextures[id]
+	if !ok {
+		return nil
+	}
+	img, _, err := image.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil
+	}
+	bd := img.Bounds()
+	// the cape's outside face sits at (1,1)-(11,17) on the 64x32 cape layout
+	fx0, fy0 := bd.Min.X+bd.Dx()*1/64, bd.Min.Y+bd.Dy()*1/32
+	fw, fh := bd.Dx()*10/64, bd.Dy()*16/32
+	out := make([]int32, w*h)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			var r, g, bl, a, n uint32
+			for sy := 0; sy < 3; sy++ {
+				for sx := 0; sx < 3; sx++ {
+					px := fx0 + (x*3+sx)*fw/(w*3)
+					py := fy0 + (y*3+sy)*fh/(h*3)
+					cr, cg, cb, ca := img.At(px, py).RGBA()
+					r, g, bl, a, n = r+cr, g+cg, bl+cb, a+ca, n+1
+				}
+			}
+			out[y*w+x] = int32(uint32(a/n>>8)<<24 | uint32(r/n>>8)<<16 | uint32(g/n>>8)<<8 | uint32(bl/n>>8))
+		}
+	}
+	return out
+}
+
 func registerCapeRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.HandlerFunc) {
+	mux.HandleFunc("/cape/preview", auth(func(w http.ResponseWriter, r *http.Request) {
+		px := capePreview(r.URL.Query().Get("id"), 30, 48)
+		if px == nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"w": 30, "h": 48, "px": px})
+	}))
 	mux.HandleFunc("/capes", auth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"players": equippedCapes()})

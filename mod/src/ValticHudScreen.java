@@ -307,7 +307,7 @@ public class ValticHudScreen extends Screen {
     private static long capesAsked;
 
     private void drawCapes(GG g, int px, int py, int pw) {
-        if (System.currentTimeMillis() - capesAsked > 5000) { capesAsked = System.currentTimeMillis(); ValticCapes.refreshMine(); }
+        if (System.currentTimeMillis() - capesAsked > 5000 && !ValticCapes.busy) { capesAsked = System.currentTimeMillis(); ValticCapes.refreshMine(); }
         int y = py + 48;
         str(g, "Valtic Capes", px + 18, y, 0xFFFFFFFF);
         y += 16;
@@ -318,15 +318,41 @@ public class ValticHudScreen extends Screen {
         }
         for (String id : m.owned) {
             boolean on = id.equals(m.equipped);
-            g.fill(px + 10, y, px + pw - 10, y + 26, on ? 0x333B66F5 : 0x14FFFFFF);
-            if (on) g.fill(px + 10, y, px + 12, y + 26, 0xFF3B66F5);
+            int rh = 58;
+            g.fill(px + 10, y, px + pw - 10, y + rh, on ? 0x333B66F5 : 0x14FFFFFF);
+            if (on) g.fill(px + 10, y, px + 12, y + rh, 0xFF3B66F5);
+            // a picture of the cape
+            int cx = px + 20, cy = y + 5;
+            g.fill(cx - 1, cy - 1, cx + 31, cy + 49, 0x80000000);
+            ValticCapes.Preview pv = ValticCapes.preview(id);
+            if (pv != null) {
+                for (int j = 0; j < pv.h; j++) {
+                    int i = 0;
+                    while (i < pv.w) {
+                        int c = pv.px[j * pv.w + i], e = i + 1;
+                        while (e < pv.w && pv.px[j * pv.w + e] == c) e++;
+                        if ((c >>> 24) != 0) g.fill(cx + i, cy + j, cx + e, cy + j + 1, c);
+                        i = e;
+                    }
+                }
+            }
             String name = id.equals("og") ? "OG Cape" : id;
-            str(g, name, px + 20, y + 5, 0xFFFFFFFF);
-            if (id.equals("og") && m.rank > 0) str(g, "#" + m.rank + " of 10  ·  only 10 exist", px + 20, y + 15, 0xFF8892AE);
-            if (button(g, px + pw - 96, y + 5, 78, 16, on ? "Take off" : "Equip", !on)) ValticCapes.set(on ? "" : id);
-            y += 30;
+            int tx = px + 60;
+            str(g, name, tx, y + 10, 0xFFFFFFFF);
+            if (id.equals("og") && m.rank > 0) str(g, "#" + m.rank + " of 10  ·  only 10 exist", tx, y + 22, 0xFF8892AE);
+            str(g, on ? "Wearing" : "Not wearing", tx, y + 38, on ? 0xFF7FA0FF : 0xFF6E7690);
+            String label = ValticCapes.busy ? "..." : on ? "Take off" : "Equip";
+            if (button(g, px + pw - 96, y + 20, 78, 16, label, !on) && !ValticCapes.busy) ValticCapes.set(on ? "" : id);
+            y += rh + 4;
         }
-        str(g, clip("Other Valtic players see your cape. Turn on Cape in Skin Customization if you can't see it.", pw - 36), px + 18, y + 4, 0xFF6E7690);
+        String st = ValticCapes.status;
+        if (!st.isEmpty() && System.currentTimeMillis() - ValticCapes.statusAt < 8000) {
+            str(g, clip(st, pw - 36), px + 18, y + 2, st.startsWith("Couldn't") ? 0xFFFF7A7A : 0xFF7FE0A0);
+            y += 12;
+        }
+        String hint = ValticCapes.SHOWS_HERE ? "Other Valtic players see your cape. Turn on Cape in Skin Customization if you can't see it."
+                : "Capes don't show on players in this version yet (they do on 1.20.4 to 1.21.8). Equipping still works.";
+        str(g, clip(hint, pw - 36), px + 18, y + 4, 0xFF6E7690);
     }
 
     private static String listening;      // hotkey waiting for a key press
