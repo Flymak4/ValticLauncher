@@ -55,7 +55,7 @@ public final class ValticCapes {
     }
 
     /** Capes are drawn on players on these versions (CapeMixin); elsewhere you can still equip them. */
-//#if MC>=12002 && MC<12109
+//#if MC>=12002
     public static final boolean SHOWS_HERE = true;
 //#else
     public static final boolean SHOWS_HERE = false;
@@ -85,7 +85,7 @@ public final class ValticCapes {
                     wearing = w;
                 } catch (Throwable ignored) {
                 }
-                status = id.isEmpty() ? "Cape taken off." : SHOWS_HERE ? "Equipped! Every Valtic player can see it." : "Equipped! It shows on 1.20.4 to 1.21.8 for now.";
+                status = id.isEmpty() ? "Cape taken off." : SHOWS_HERE ? "Equipped! Every Valtic player can see it." : "Equipped! It shows on 1.20.2 and newer.";
             } else {
                 String why = r == null ? "the launcher isn't answering" : r.body() == null || r.body().isBlank() ? "error " + r.statusCode() : r.body().trim();
                 status = "Couldn't change your cape: " + why;
@@ -125,7 +125,7 @@ public final class ValticCapes {
         return null;
     }
 
-    static String wornBy(String name) {
+    public static String wornBy(String name) {
         return name == null ? null : wearing.get(name.toLowerCase());
     }
 

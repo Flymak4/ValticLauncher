@@ -351,7 +351,7 @@ public class ValticHudScreen extends Screen {
             y += 12;
         }
         String hint = ValticCapes.SHOWS_HERE ? "Other Valtic players see your cape. Turn on Cape in Skin Customization if you can't see it."
-                : "Capes don't show on players in this version yet (they do on 1.20.4 to 1.21.8). Equipping still works.";
+                : "Capes show on 1.20.2 and newer. Equipping still works here.";
         str(g, clip(hint, pw - 36), px + 18, y + 4, 0xFF6E7690);
     }
 
