@@ -29,8 +29,10 @@ public final class ValticCapeSkin {
     private static Object location(String path) {
 //#if MC>=12111
         return Identifier.fromNamespaceAndPath("valtic", path);
-//#else
+//#elif MC>=12100
         return ResourceLocation.fromNamespaceAndPath("valtic", path);
+//#else
+        return new ResourceLocation("valtic", path);
 //#endif
     }
 
