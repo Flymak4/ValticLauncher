@@ -403,7 +403,9 @@ body.overlay #ringBox.on{left:8px;right:8px;width:auto;top:8px;bottom:auto}
 #rend{margin-left:auto;background:rgba(255,255,255,.06);color:inherit;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:3px 6px}
 
 /* while Minecraft runs, the launcher stops animating so the game gets the whole GPU */
-body.gamerun *, body.gamerun *::before, body.gamerun *::after { animation-play-state: paused !important; transition: none !important; }
+/* while the game runs: no animations at all (pausing them froze page fade-ins at invisible, so tabs looked blank) */
+body.gamerun *, body.gamerun *::before, body.gamerun *::after { animation: none !important; transition: none !important; }
+body.gamerun .flake { display: none; }
 body.gamerun video { display: none; }
 
 /* Browse: "Installed" tick and installed list */
