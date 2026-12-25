@@ -5,7 +5,7 @@ import java.net.http.HttpResponse;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-//#if MC>=12002
+//#if MC>=12000
 //#if MC<12109
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -55,7 +55,7 @@ public final class ValticCapes {
     }
 
     /** Capes are drawn on players on these versions (CapeMixin); elsewhere you can still equip them. */
-//#if MC>=12002
+//#if MC>=12000
     public static final boolean SHOWS_HERE = true;
 //#else
     public static final boolean SHOWS_HERE = false;
@@ -85,7 +85,7 @@ public final class ValticCapes {
                     wearing = w;
                 } catch (Throwable ignored) {
                 }
-                status = id.isEmpty() ? "Cape taken off." : SHOWS_HERE ? "Equipped! Every Valtic player can see it." : "Equipped! It shows on 1.20.2 and newer.";
+                status = id.isEmpty() ? "Cape taken off." : SHOWS_HERE ? "Equipped! Every Valtic player can see it." : "Equipped!";
             } else {
                 String why = r == null ? "the launcher isn't answering" : r.body() == null || r.body().isBlank() ? "error " + r.statusCode() : r.body().trim();
                 status = "Couldn't change your cape: " + why;
@@ -129,7 +129,7 @@ public final class ValticCapes {
         return name == null ? null : wearing.get(name.toLowerCase());
     }
 
-//#if MC>=12002
+//#if MC>=12000
 //#if MC<12109
     private static final Map<String, ResourceLocation> textures = new HashMap<>();
     private static final java.util.Set<String> loading = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
