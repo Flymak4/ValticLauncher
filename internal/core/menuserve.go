@@ -152,6 +152,7 @@ func menuData() MenuData {
 	def := DefaultServer // Valtic is always the server the Play button joins
 	d.Server = &def
 	d.Tab, d.Page = mTab, mPage
+	d.FriendMsg = menuFriendMsg()
 	tab, dir, uuid := mTab, mGameDir, mUUID
 	mmu.Unlock()
 	switch tab {
@@ -531,16 +532,21 @@ func menuFriendMsg() string {
 	return mfMsg
 }
 
+// FriendRequestResult sends a friend request and says how it went, in words for the player.
+func FriendRequestResult(name string) string {
+	if err := AddFriend(name); err != nil {
+		return "Request failed: " + err.Error()
+	}
+	return "Request sent to " + name
+}
+
 // MenuAddFriend handles "addfriend:<name>" typed on the title screen.
 func MenuAddFriend(name string) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return
 	}
-	msg := "Friend request sent to " + name
-	if err := AddFriend(name); err != nil {
-		msg = "Couldn't add " + name + ": " + err.Error()
-	}
+	msg := FriendRequestResult(name)
 	mmu.Lock()
 	mfMsg, mfAt = msg, time.Now()
 	bumpUILocked()

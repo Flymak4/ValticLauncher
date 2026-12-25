@@ -78,6 +78,67 @@ public class ValticHudScreen extends Screen {
         g.fill(x, y + h - 1, x + w, y + h, 0x20FFFFFF);
     }
 
+    // ---- Add friend (bottom of the friends list) ----
+    private static final StringBuilder addDraft = new StringBuilder();
+    private static boolean addTyping, addBusy;
+    private static volatile String addMsg = "";
+    private static volatile long addMsgAt;
+    private static final java.util.Map<Integer, Long> addKeys = new java.util.HashMap<>();
+    private static final boolean[] addOut = new boolean[2];
+
+    private void drawAddFriend(GG g, int fx, int y, int fw) {
+        int x = fx + 6, w = fw - 12, h = 16;
+        boolean hov = in(x, y, w, h);
+        if (hov && click) { addTyping = !addTyping; addKeys.clear(); ValticScreen.typeKeys(addKeys, addOut); }
+        else if (click && addTyping) addTyping = false;
+        if (addTyping) {
+            String t = ValticScreen.typeKeys(addKeys, addOut);
+            for (char ch : t.toCharArray())
+                if ((Character.isLetterOrDigit(ch) || ch == '_') && addDraft.length() < 16) addDraft.append(ch);
+            if (addOut[0] && addDraft.length() > 0) addDraft.setLength(addDraft.length() - 1);
+            if (addOut[1] && addDraft.length() > 0 && !addBusy) {
+                String name = addDraft.toString();
+                addDraft.setLength(0);
+                addBusy = true;
+                addMsg = "Sending request to " + name + "...";
+                addMsgAt = System.currentTimeMillis();
+                Thread th = new Thread(() -> {
+                    String m;
+                    try {
+                        HttpResponse<String> r = Bridge.get("/social/addfriend?name=" + java.net.URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8));
+                        m = r != null && r.statusCode() == 200 ? r.body() : "Request failed: launcher not reachable";
+                    } catch (Throwable e) {
+                        m = "Request failed: " + e.getMessage();
+                    }
+                    addMsg = m;
+                    addMsgAt = System.currentTimeMillis();
+                    addBusy = false;
+                    friendsAt = 0;
+                }, "valtic-addfriend");
+                th.setDaemon(true);
+                th.start();
+            }
+        }
+        g.fill(x, y, x + w, y + h, addTyping ? 0x334F8CFF : hov ? 0x30FFFFFF : 0x18FFFFFF);
+        if (addTyping) {
+            int c = 0xFF4F8CFF;
+            g.fill(x, y, x + w, y + 1, c); g.fill(x, y + h - 1, x + w, y + h, c);
+            g.fill(x, y, x + 1, y + h, c); g.fill(x + w - 1, y, x + w, y + h, c);
+            String t = addDraft.toString() + ((System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
+            if (addDraft.length() == 0) str(g, (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "", x + 5, y + 4, 0xFFFFFFFF);
+            else str(g, clip(t, w - 10), x + 5, y + 4, 0xFFFFFFFF);
+        } else {
+            str(g, "+ Add friend", x + 5, y + 4, 0xFFB4BCD3);
+        }
+        String m = addMsg;
+        if (!m.isEmpty() && System.currentTimeMillis() - addMsgAt < 8000) {
+            int col = m.startsWith("Request failed") ? 0xFFFF8A8A : m.startsWith("Request sent") ? 0xFF7FE0A0 : 0xFF8892AE;
+            str(g, clip(m, w), x, y - 11, col);
+        } else if (addTyping) {
+            str(g, clip("Type a name, Enter to send", w), x, y - 11, 0xFF6E7690);
+        }
+    }
+
     private boolean button(GG g, int x, int y, int w, int h, String label, boolean primary) {
         boolean hov = in(x, y, w, h);
         int bg = primary ? (hov ? 0xFF4F7BFF : 0xFF3B66F5) : (hov ? 0x40FFFFFF : 0x22FFFFFF);
@@ -141,7 +202,7 @@ public class ValticHudScreen extends Screen {
             str(g, "your friends.", fx + 8, ry + 20, 0xFF8892AE);
         }
         for (FriendRow f : fl.friends) {
-            if (ry + 24 > fy + fh - 26) break;
+            if (ry + 24 > fy + fh - 42) break;
             boolean hov = in(fx + 4, ry, fw - 8, 22);
             if (hov) g.fill(fx + 4, ry, fx + fw - 4, ry + 22, 0x22FFFFFF);
             g.fill(fx + 9, ry + 8, fx + 13, ry + 12, f.online ? 0xFF4ADE80 : 0xFF5B6275);
@@ -159,6 +220,8 @@ public class ValticHudScreen extends Screen {
             }
             ry += 24;
         }
+
+        if (fl.signedIn) drawAddFriend(g, fx, fy + fh - 22, fw);
 
         // mods in the middle
         int area = fx - 12;

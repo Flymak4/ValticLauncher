@@ -433,6 +433,26 @@ public class ValticScreen extends Screen {
 //#endif
     }
 
+    /** Typing for other Valtic screens (Right Shift > Add friend): returns the letters typed this frame;
+     *  out[0] = Backspace, out[1] = Enter. */
+    static String typeKeys(java.util.Map<Integer, Long> at, boolean[] out) {
+        long now = System.currentTimeMillis();
+        boolean shift = keyDown(K_LSHIFT) || keyDown(K_RSHIFT);
+        StringBuilder t = new StringBuilder();
+        for (int i = 0; i < KEYS.length; i++) if (repAt(at, i, keyDown(KEYS[i]), now)) t.append((char) (shift ? KEYS[i][3] : KEYS[i][2]));
+        out[0] = repAt(at, 1000, keyDown(K_BACK), now);
+        out[1] = repAt(at, 1001, keyDown(K_ENTER) || keyDown(K_PAD_ENTER), now);
+        return t.toString();
+    }
+
+    private static boolean repAt(java.util.Map<Integer, Long> keyAt, int id, boolean down, long now) {
+        Long at = keyAt.get(id);
+        if (!down) { keyAt.remove(id); return false; }
+        if (at == null) { keyAt.put(id, now); return true; }
+        if (now - at >= 450) { keyAt.put(id, now - 450 + 35); return true; }
+        return false;
+    }
+
     /** Key press with auto-repeat: true on the press, then every 35 ms after 450 ms held. */
     private boolean rep(int id, boolean down, long now) {
         Long at = keyAt.get(id);

@@ -144,14 +144,18 @@ public final class ValticMap {
     }
 
     // ---------------------------------------------------------------- minimap terrain
-    static final int R = 24;            // blocks each side of the player
-    static final int N = R * 2;         // cells across
+    // Xaero-style: a square map that turns with you (your arrow always points up), compass letters
+    // round the edge, dots for nearby players and mobs, waypoint markers, coordinates underneath.
+    static final int VIEW = 32;                 // blocks from the centre to the edge of the map
+    static final int R = 46;                    // sampled radius (covers the corners when turned)
+    static final int N = R * 2 + 1;
     private static final int[] cells = new int[N * N];
     private static long sampledAt;
     private static int cx0, cz0;
+    private static boolean sampledOnce;
 
     static void tick(long now) {
-        if (!ValticHud.on("minimap") || now - sampledAt < 300) return;
+        if (!ValticHud.on("minimap") || now - sampledAt < 250) return;
         sampledAt = now;
         sample();
     }
@@ -170,13 +174,12 @@ public final class ValticMap {
                 int y;
                 BlockState st;
                 if (roof) {
-                    // under a ceiling: the first floor below the player
                     y = py + 2;
                     st = null;
                     for (int d = 0; d < 40; d++, y--) {
                         p.set(x, y, z);
-                        BlockState s = mc.level.getBlockState(p);
-                        if (!s.isAir()) { st = s; break; }
+                        BlockState s2 = mc.level.getBlockState(p);
+                        if (!s2.isAir()) { st = s2; break; }
                     }
                     if (st == null) { cells[k] = 0xFF101010; h[k] = y; continue; }
                 } else {
@@ -187,20 +190,39 @@ public final class ValticMap {
                 int c = 0;
                 try { c = st.getMapColor(mc.level, p).col; } catch (Throwable ignored) {}
                 if (c == 0 || st.isAir()) c = 0x202020;
+                // water: darker the deeper it is
+                boolean water = false;
+                try { water = !st.getFluidState().isEmpty(); } catch (Throwable ignored) {}
+                if (water) {
+                    int depth = 0;
+                    for (int d = 1; d <= 12; d++) {
+                        p.set(x, y - d, z);
+                        BlockState b = mc.level.getBlockState(p);
+                        boolean wet = false;
+                        try { wet = !b.getFluidState().isEmpty(); } catch (Throwable ignored) {}
+                        if (!wet) break;
+                        depth = d;
+                    }
+                    c = 0xFF000000 | shade(c, 1.08f - depth * 0.045f);
+                }
                 cells[k] = 0xFF000000 | c;
                 h[k] = y;
             }
         }
-        // shade by height so hills read as hills (like a vanilla map)
+        // shade by height (light from the north-west) so hills read as hills
+        int[] out = cells.clone();
         for (int j = 1; j < N; j++)
-            for (int i = 0; i < N; i++) {
-                int k = j * N + i, up = (j - 1) * N + i;
-                if (h[k] == Integer.MIN_VALUE || h[up] == Integer.MIN_VALUE) continue;
-                float f = h[k] > h[up] ? 1.12f : h[k] < h[up] ? 0.84f : 1f;
-                if (f != 1f) cells[k] = shade(cells[k], f);
+            for (int i = 1; i < N; i++) {
+                int k = j * N + i, nw = (j - 1) * N + i - 1;
+                if (h[k] == Integer.MIN_VALUE || h[nw] == Integer.MIN_VALUE || out[k] == 0) continue;
+                int dh = h[k] - h[nw];
+                float f = dh > 0 ? Math.min(1.25f, 1f + dh * 0.08f) : dh < 0 ? Math.max(0.7f, 1f + dh * 0.08f) : 1f;
+                if (f != 1f) out[k] = shade(out[k], f);
             }
+        System.arraycopy(out, 0, cells, 0, cells.length);
         cx0 = px;
         cz0 = pz;
+        sampledOnce = true;
     }
 
     private static int shade(int c, float f) {
@@ -208,49 +230,112 @@ public final class ValticMap {
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
+    /** Terrain colour at a world offset from the last sample centre (0 = unknown). */
+    private static int at(double wx, double wz) {
+        int i = (int) Math.floor(wx) - cx0 + R, j = (int) Math.floor(wz) - cz0 + R;
+        if (i < 0 || j < 0 || i >= N || j >= N) return 0;
+        return cells[j * N + i];
+    }
+
     /** Draws the minimap at (0,0) of the current transform; returns its size. */
     static int[] drawMinimap(GG g, boolean bg, int accent) {
         Minecraft mc = Minecraft.getInstance();
-        int cs = 2, size = N * cs, pad = 3, w = size + pad * 2, h = size + pad * 2 + 11;
-        g.fill(0, 0, w, h, bg ? 0xB00B0F1A : 0x600B0F1A);
-        g.fill(0, 0, w, 1, 0x40FFFFFF);
+        int cells2 = 64, cs = 2, size = cells2 * cs, frame = 2, w = size + frame * 2, h = size + frame * 2 + 12;
+        // frame like Xaero's: dark border, thin light edge
+        g.fill(0, 0, w, size + frame * 2, 0xFF0B0F1A);
+        g.fill(1, 1, w - 1, size + frame * 2 - 1, 0xFF262C3D);
+        g.fill(frame, frame, frame + size, frame + size, 0xFF0F131D);
         if (mc.player == null) return new int[]{w, h};
-        if (sampledAt == 0 || ValticHud.editingNow) sample();
-        // terrain, merging runs of the same colour into one rectangle
-        for (int j = 0; j < N; j++) {
-            int i = 0;
-            while (i < N) {
-                int c = cells[j * N + i], e = i + 1;
-                while (e < N && cells[j * N + e] == c) e++;
-                if (c != 0) g.fill(pad + i * cs, pad + j * cs, pad + e * cs, pad + (j + 1) * cs, c);
-                i = e;
+        if (!sampledOnce || ValticHud.editingNow) sample();
+        double yaw = Math.toRadians(mc.player.getYRot());
+        // screen up = the way you face: world = player + R(yaw) * screen
+        double cos = Math.cos(yaw), sin = Math.sin(yaw);
+        double ppx = mc.player.getX(), ppz = mc.player.getZ();
+        double scale = (double) VIEW / (cells2 / 2.0);  // blocks per cell
+        for (int j = 0; j < cells2; j++) {
+            double sy = (j - cells2 / 2.0 + 0.5) * scale;
+            int runStart = 0, prev = -1;
+            for (int i = 0; i <= cells2; i++) {
+                int c = -2;
+                if (i < cells2) {
+                    double sx = (i - cells2 / 2.0 + 0.5) * scale;
+                    // screen x right, screen y down; facing direction is screen up
+                    double wx = ppx - (sx * cos - sy * sin);
+                    double wz = ppz - (sx * sin + sy * cos);
+                    c = at(wx, wz);
+                }
+                if (c != prev) {
+                    if (prev != -1 && prev != 0 && i > runStart)
+                        g.fill(frame + runStart * cs, frame + j * cs, frame + i * cs, frame + (j + 1) * cs, prev);
+                    prev = c;
+                    runStart = i;
+                }
             }
         }
-        // waypoints
+        int cx = frame + size / 2, cy = frame + size / 2;
+        // dots: nearby players and mobs
+        try {
+            net.minecraft.world.phys.AABB box = mc.player.getBoundingBox().inflate(VIEW * 1.45, 32, VIEW * 1.45);
+            for (net.minecraft.world.entity.Entity e : mc.level.getEntities(mc.player, box)) {
+                int col;
+                if (e instanceof net.minecraft.world.entity.player.Player) col = 0xFFFFFFFF;
+                else if (e instanceof net.minecraft.world.entity.Mob)
+                    col = e.getType().getCategory() == net.minecraft.world.entity.MobCategory.MONSTER ? 0xFFFF4A4A : 0xFFFFD54A;
+                else continue;
+                int[] sp = toScreen(e.getX() - ppx, e.getZ() - ppz, cos, sin, scale, cs);
+                int x = cx + sp[0], y = cy + sp[1];
+                if (Math.abs(sp[0]) > size / 2 - 2 || Math.abs(sp[1]) > size / 2 - 2) continue;
+                g.fill(x - 2, y - 2, x + 2, y + 2, 0xFF000000);
+                g.fill(x - 1, y - 1, x + 1, y + 1, col);
+            }
+        } catch (Throwable ignored) {
+        }
+        // waypoints (clamped to the edge when far away)
         String d = dim();
         for (Waypoint wp : here()) {
             if (!wp.show || !d.equals(wp.dim)) continue;
-            double dx = wp.x + 0.5 - mc.player.getX(), dz = wp.z + 0.5 - mc.player.getZ();
-            double m = Math.max(Math.abs(dx), Math.abs(dz));
-            if (m > R - 1) { dx = dx / m * (R - 1); dz = dz / m * (R - 1); }
-            int x = pad + size / 2 + (int) Math.round(dx * cs), y = pad + size / 2 + (int) Math.round(dz * cs);
-            g.fill(x - 2, y - 2, x + 3, y + 3, 0xFF000000);
-            g.fill(x - 1, y - 1, x + 2, y + 2, COLORS[Math.floorMod(wp.color, COLORS.length)]);
+            int[] sp = toScreen(wp.x + 0.5 - ppx, wp.z + 0.5 - ppz, cos, sin, scale, cs);
+            double m = Math.max(Math.abs(sp[0]), Math.abs(sp[1])), lim = size / 2.0 - 5;
+            int sx = sp[0], sy = sp[1];
+            if (m > lim) { sx = (int) Math.round(sp[0] / m * lim); sy = (int) Math.round(sp[1] / m * lim); }
+            int x = cx + sx, y = cy + sy, col = COLORS[Math.floorMod(wp.color, COLORS.length)];
+            g.fill(x - 4, y - 4, x + 5, y + 5, 0xFF000000);
+            g.fill(x - 3, y - 3, x + 4, y + 4, col);
+            String ini = wp.name == null || wp.name.isEmpty() ? "?" : wp.name.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+            ValticHud.text(g, ini, x - mc.font.width(ini) / 2 + 1, y - 3, 0xFF000000, false);
         }
-        // the player: white dot with a nose pointing where you look (north is up)
-        int c = pad + size / 2;
-        double yaw = Math.toRadians(mc.player.getYRot());
-        double fx = -Math.sin(yaw), fz = Math.cos(yaw);
-        for (int s = 2; s <= 5; s++) {
-            int x = c + (int) Math.round(fx * s), y = c + (int) Math.round(fz * s);
-            g.fill(x - 1, y - 1, x + 1, y + 1, 0xFFFFFFFF);
+        // compass letters round the edge, turning with the map
+        String[] L = {"N", "E", "S", "W"};
+        double[] wdx = {0, 1, 0, -1}, wdz = {-1, 0, 1, 0};
+        for (int k = 0; k < 4; k++) {
+            int[] sp = toScreen(wdx[k] * 1000, wdz[k] * 1000, cos, sin, scale, cs);
+            double m = Math.max(Math.abs(sp[0]), Math.abs(sp[1])), lim = size / 2.0 - 6;
+            int x = cx + (int) Math.round(sp[0] / m * lim), y = cy + (int) Math.round(sp[1] / m * lim);
+            int lw = mc.font.width(L[k]);
+            g.fill(x - lw / 2 - 2, y - 5, x + lw / 2 + 3, y + 5, 0xC00B0F1A);
+            ValticHud.text(g, L[k], x - lw / 2 + 1, y - 4, k == 0 ? 0xFFFF6B6B : 0xFFFFFFFF, false);
         }
-        g.fill(c - 2, c - 2, c + 2, c + 2, 0xFF000000);
-        g.fill(c - 1, c - 1, c + 1, c + 1, 0xFFFFFFFF);
-        ValticHud.text(g, "N", pad + size / 2 - 2, pad + 1, 0xFFFFFFFF, true);
+        // the player: arrow pointing up
+        for (int r = 0; r < 7; r++) {
+            int half = r / 2;
+            g.fill(cx - half - 1, cy - 4 + r, cx + half + 2, cy - 3 + r, 0xFF000000);
+        }
+        for (int r = 0; r < 5; r++) {
+            int half = r / 2;
+            g.fill(cx - half, cy - 3 + r, cx + half + 1, cy - 2 + r, 0xFFFFFFFF);
+        }
+        // coordinates under the map
         String xyz = mc.player.getBlockX() + ", " + mc.player.getBlockY() + ", " + mc.player.getBlockZ();
-        ValticHud.text(g, xyz, (w - mc.font.width(xyz)) / 2, size + pad + 2, accent, true);
+        int ty = size + frame * 2 + 2;
+        ValticHud.text(g, xyz, (w - mc.font.width(xyz)) / 2, ty, accent, true);
         return new int[]{w, h};
+    }
+
+    /** World offset (dx, dz) to a screen offset on the turning map. */
+    private static int[] toScreen(double dx, double dz, double cos, double sin, double scale, int cs) {
+        // inverse of world = player - R * screen
+        double sx = -(dx * cos + dz * sin), sy = -(-dx * sin + dz * cos);
+        return new int[]{(int) Math.round(sx / scale * cs), (int) Math.round(sy / scale * cs)};
     }
 
     // ---------------------------------------------------------------- markers at the top of the screen

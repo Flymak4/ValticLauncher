@@ -200,7 +200,7 @@ func (c *mcanvas) pageSocial(d MenuData, x, y, w, h float64) {
 		c.inAct, c.inHint = "addfriend:", "+ Add friend (Minecraft name)"
 		if d.FriendMsg != "" {
 			col := hexc(0x7fe0a0, 1)
-			if strings.HasPrefix(d.FriendMsg, "Couldn't") {
+			if strings.HasPrefix(d.FriendMsg, "Request failed") {
 				col = hexc(0xff8a8a, 1)
 			}
 			c.text(bx, y+48, clip(c, d.FriendMsg, "inter-400", 10, bw+120), "inter-400", 10, col, 12, 0)

@@ -317,6 +317,15 @@ func renderSocial(v socialView, w, h int) (*image.RGBA, MenuLayout) {
 
 func registerSocialRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.HandlerFunc) {
 	// plain friend list for the game's own Right Shift menu (drawn by the mod, no pictures)
+	mux.HandleFunc("/social/addfriend", auth(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimSpace(r.URL.Query().Get("name"))
+		msg := "Request failed: type a name first"
+		if name != "" {
+			msg = FriendRequestResult(name)
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte(msg))
+	}))
 	mux.HandleFunc("/social/friends", auth(func(w http.ResponseWriter, r *http.Request) {
 		type row struct {
 			ID     string `json:"id"`

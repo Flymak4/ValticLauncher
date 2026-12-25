@@ -503,14 +503,32 @@ func RenderMenu(d MenuData, w, h int, bgKey string, needBase bool) (*image.RGBA,
 		c.text(left+46, y+21, sub, "inter-400", 10, hexc(subc, 1), 14, 0)
 		c.iconAddFriend(left+width-8-28, y+7)
 		c.hit(left+width-8-28, y+7, 28, 28, 6, "social", 0x14ffffff)
-		// hint
-		y -= 6 + 30
-		c.glass(left, y, width, 30, 8, 0.7, 0.06)
-		c.iconChat(left+10, y+9)
-		hx := left + 30
-		hx += c.text(hx, y+7, "Press ", "inter-400", 10, hexc(0x8a92ab, 1), 16, 0)
-		hx += c.text(hx, y+7, "Ctrl+Shift+F", "inter-600", 10, hexc(0xdfe3ee, 1), 16, 0)
-		c.text(hx, y+7, " to open Social", "inter-400", 10, hexc(0x8a92ab, 1), 16, 0)
+		if d.SignedIn {
+			// Add friend: type a Minecraft name, Enter sends the request
+			y -= 6 + 30
+			c.glass(left, y, width, 30, 8, 0.7, 0.06)
+			c.iconAddFriend(left+6, y+3)
+			c.inX, c.inY, c.inW, c.inH = left+40, y, width-50, 30
+			c.inAct, c.inHint = "addfriend:", "Add friend: type a Minecraft name"
+			if d.FriendMsg != "" {
+				col := hexc(0x7fe0a0, 1)
+				if strings.HasPrefix(d.FriendMsg, "Request failed") {
+					col = hexc(0xff8a8a, 1)
+				}
+				y -= 4 + 22
+				c.glass(left, y, width, 22, 7, 0.8, 0.06)
+				c.text(left+10, y+4, clip(c, d.FriendMsg, "inter-500", 10, width-20), "inter-500", 10, col, 14, 0)
+			}
+		} else {
+			// hint
+			y -= 6 + 30
+			c.glass(left, y, width, 30, 8, 0.7, 0.06)
+			c.iconChat(left+10, y+9)
+			hx := left + 30
+			hx += c.text(hx, y+7, "Press ", "inter-400", 10, hexc(0x8a92ab, 1), 16, 0)
+			hx += c.text(hx, y+7, "Ctrl+Shift+F", "inter-600", 10, hexc(0xdfe3ee, 1), 16, 0)
+			c.text(hx, y+7, " to open Social", "inter-400", 10, hexc(0x8a92ab, 1), 16, 0)
+		}
 		// party
 		if d.Call.InCall {
 			y -= 6 + 72
