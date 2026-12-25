@@ -363,7 +363,6 @@ public final class ValticHud {
 
     /** Set by the FOV mixin every time the game asks for the field of view. */
     public static volatile long fovHookAt;
-    private static Object fovOrig;
 
     private static volatile double zoomTarget = 1;
     private static volatile boolean zoomSmooth = true;
