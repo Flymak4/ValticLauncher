@@ -105,7 +105,7 @@ func SyncOfficialMods(ctx context.Context, emit Emit) error {
 // Voxy (far view, LOD) is built from source by CI and shipped inside the launcher (it has no
 // download). It's being tried out first: it goes into the pack when voxyForEveryone is true, or on a
 // PC that has a ".voxy-test" file in the Valtic SMP folder.
-const voxyForEveryone = false
+const voxyForEveryone = true
 
 const voxyFile = "voxy-neoforge-1.21.1.jar"
 
