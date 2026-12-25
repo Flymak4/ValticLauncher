@@ -41,7 +41,7 @@ public final class ValticCapeSkin {
         if (broken || skin == null) return null;
         try {
             String name = nameOf(playerInfo);
-            String id = ValticCapes.wornBy(name);
+            String id = ValticCapes.frameId(ValticCapes.wornBy(name));
             if (id == null) return null;
             Class<?> sc = skin.getClass();
             if (!sc.isRecord()) return null;

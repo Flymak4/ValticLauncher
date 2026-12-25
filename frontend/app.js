@@ -576,7 +576,8 @@ window.VL = { st, toast, esc };
 window.addEventListener('DOMContentLoaded', () => (window.go ? Promise.resolve() : new Promise(r => setTimeout(r, 200))).then(init));
 
 // ---------- Valtic capes ----------
-const CAPE_NAMES = { og: 'OG Cape' };
+const CAPE_NAMES = { og: 'OG Cape', xmas26: 'Christmas 2026' };
+const CAPE_FRAMES = { xmas26: 8 };
 async function loadValticCape() {
   try {
     const ci = await go().MyCapes();
@@ -591,32 +592,52 @@ async function renderValticCapes() {
   try { if (mainViewer) mainViewer.set({ cape: activeCape() }); } catch (e) {}
   g.innerHTML = '';
   if (!ci) { g.innerHTML = '<p class="empty">Couldn\'t load your Valtic capes' + (st.vcapeErr ? ' (' + esc(st.vcapeErr) + ')' : '') + '. <a class="replay" id="vcRetry">Try again</a></p>'; const r = $('#vcRetry'); if (r) r.onclick = renderValticCapes; return; }
-  if (!ci.owned.length) { g.innerHTML = '<p class="empty">No Valtic capes yet. The first 10 players on Valtic Launcher get the OG Cape.</p>'; return; }
+  if (!ci.owned.length) { g.innerHTML = '<p class="empty">No Valtic capes yet. The first 10 players on Valtic Launcher got the OG Cape.</p>'; return; }
   for (const id of ci.owned) {
     const url = await go().CapeImage(id), on = ci.equipped === id;
     const c = document.createElement('div'); c.className = 'vcape' + (on ? ' on' : '');
-    c.innerHTML = `<div class="art" style="background-image:url('${url}')"></div><b>${esc(CAPE_NAMES[id] || id)}</b>${id === 'og' && ci.rank ? `<small>#${ci.rank} of 10</small>` : ''}<button class="btn ${on ? '' : 'blue'}">${on ? 'Take off' : 'Equip'}</button>`;
+    c.innerHTML = `<div class="art" style="background-image:url('${url}')"></div><b>${esc(CAPE_NAMES[id] || id)}</b>${id === 'og' && ci.rank ? `<small>#${ci.rank} of 10</small>` : ''}${id === 'xmas26' ? '<small>Only given out on 25 Dec 2026</small>' : ''}<button class="btn ${on ? '' : 'blue'}">${on ? 'Take off' : 'Equip'}</button>`;
     $('button', c).onclick = async () => { const e = await go().SetValticCape(on ? '' : id); if (e) toast(e); else { toast(on ? 'Cape taken off' : 'Cape equipped'); renderValticCapes(); } };
-    if (id === 'og') { const r = document.createElement('a'); r.className = 'replay'; r.textContent = 'Watch unlock'; r.onclick = () => checkCapeUnlock(0, true); c.append(r); }
+    if (id === 'og' || id === 'xmas26') { const r = document.createElement('a'); r.className = 'replay'; r.textContent = 'Watch unlock'; r.onclick = () => showCapeUnlock(id, ci, true); c.append(r); }
+    if (CAPE_FRAMES[id]) animateCapeArt($('.art', c), id);
     g.append(c);
   }
 }
-// First launch as one of the first 10: the unlock animation
+// Animated capes: cycle the frames on the wardrobe card
+const capeFrameUrls = {};
+async function animateCapeArt(el, id) {
+  const n = CAPE_FRAMES[id];
+  if (!capeFrameUrls[id]) { capeFrameUrls[id] = []; for (let i = 0; i < n; i++) capeFrameUrls[id].push(await go().CapeImage(id + '_' + i)); }
+  let f = 0;
+  const t = setInterval(() => { if (!el.isConnected) { clearInterval(t); return; } f = (f + 1) % n; el.style.backgroundImage = `url('${capeFrameUrls[id][f]}')`; }, 180);
+}
+const CAPE_UNLOCK = {
+  og: { key: 'ogCapeSeen2', badge: ci => 'OG #' + (ci.rank || 1) + ' OF 10', title: 'You unlocked the OG Cape', text: 'One of the first 10 players on Valtic Launcher. Only 10 will ever exist, and every Valtic player will see it on your back.' },
+  xmas26: { key: 'xmasCapeSeen26', badge: () => 'CHRISTMAS 2026', title: 'You unlocked the Christmas Cape', text: 'Only players who came online on 25 December 2026 get this animated cape. It will never be given out again.' }
+};
+// The unlock animation the first time you own a cape
 async function checkCapeUnlock(tries, force) {
   let ci = null;
   try { ci = await loadValticCape(); } catch (e) {}
   // not signed in to Valtic friends yet: keep checking (it can take a while after start-up)
   if (!ci) { if (!force && (tries || 0) < 120) setTimeout(() => checkCapeUnlock((tries || 0) + 1), 10000); return; }
-  if (!ci.owned.includes('og') || (!force && localStorage.getItem('ogCapeSeen2'))) return;
+  for (const id of ['xmas26', 'og']) if (ci.owned.includes(id) && !localStorage.getItem(CAPE_UNLOCK[id].key)) return showCapeUnlock(id, ci);
+  // the Christmas cape is granted while you're online on the day: look again in a minute
+  if (!ci.owned.includes('xmas26') && (tries || 0) < 60) setTimeout(() => checkCapeUnlock((tries || 0) + 1), 60000);
+}
+async function showCapeUnlock(id, ci, force) {
+  const u = CAPE_UNLOCK[id];
   if (!$('#capeUnlock').hidden) return;
   const box = $('#capeUnlock'); box.hidden = false;
-  $('#cuBadge').textContent = 'OG #' + (ci.rank || 1) + ' OF 10';
+  $('#cuBadge').textContent = u.badge(ci);
+  $('#capeUnlock h1').textContent = u.title;
+  $('#capeUnlock p').textContent = u.text;
   const s = st.session, active = (st.skins || []).find(k => k.active);
-  const capeUrl = await go().CapeImage('og');
+  const capeUrl = await go().CapeImage(id);
   const v = Skin3D.create($('#cuStage'), { skin: s && s.skin ? s.skin : active && active.data, slim: s && (s.variant || '').toLowerCase() === 'slim', cape: capeUrl, scale: 13, drag: true, yaw: 160 });
-  const close = () => { box.hidden = true; $('#cuStage').innerHTML = ''; localStorage.setItem('ogCapeSeen2', '1'); };
+  const close = () => { box.hidden = true; $('#cuStage').innerHTML = ''; localStorage.setItem(u.key, '1'); if (!force) checkCapeUnlock(0); };
   $('#cuLater').onclick = close;
-  $('#cuEquip').onclick = async () => { const e = await go().SetValticCape('og'); if (e) toast(e); else toast('OG Cape equipped'); close(); renderValticCapes(); };
+  $('#cuEquip').onclick = async () => { const e = await go().SetValticCape(id); if (e) toast(e); else toast((CAPE_NAMES[id] || 'Cape') + ' equipped'); close(); renderValticCapes(); };
 }
 setTimeout(() => checkCapeUnlock(0), 2500);
 })();

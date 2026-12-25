@@ -336,10 +336,11 @@ public class ValticHudScreen extends Screen {
                     }
                 }
             }
-            String name = id.equals("og") ? "OG Cape" : id;
+            String name = id.equals("og") ? "OG Cape" : id.equals("xmas26") ? "Christmas 2026" : id;
             int tx = px + 60;
             str(g, name, tx, y + 10, 0xFFFFFFFF);
             if (id.equals("og") && m.rank > 0) str(g, "#" + m.rank + " of 10  ·  only 10 exist", tx, y + 22, 0xFF8892AE);
+            if (id.equals("xmas26")) str(g, "Only given out on 25 Dec 2026", tx, y + 22, 0xFF8892AE);
             str(g, on ? "Wearing" : "Not wearing", tx, y + 38, on ? 0xFF7FA0FF : 0xFF6E7690);
             String label = ValticCapes.busy ? "..." : on ? "Take off" : "Equip";
             if (button(g, px + pw - 96, y + 20, 78, 16, label, !on) && !ValticCapes.busy) ValticCapes.set(on ? "" : id);

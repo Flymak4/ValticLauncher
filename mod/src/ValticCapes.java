@@ -125,6 +125,16 @@ public final class ValticCapes {
         return null;
     }
 
+    /** Animated capes: how many frames each has (the texture files are <id>_<n>.png). */
+    private static final Map<String, Integer> FRAMES = Map.of("xmas26", 8);
+
+    /** The texture id to draw right now: for animated capes, the current frame. */
+    public static String frameId(String id) {
+        Integer n = id == null ? null : FRAMES.get(id);
+        if (n == null) return id;
+        return id + "_" + (int) ((System.currentTimeMillis() / 180L) % n);
+    }
+
     public static String wornBy(String name) {
         return name == null ? null : wearing.get(name.toLowerCase());
     }
@@ -136,7 +146,7 @@ public final class ValticCapes {
 
     /** The cape texture for this player, or null for none (loads it from the launcher the first time). */
     public static ResourceLocation capeFor(String name) {
-        String id = wornBy(name);
+        String id = frameId(wornBy(name));
         if (id == null) return null;
         ResourceLocation rl = textures.get(id);
         if (rl != null) return rl;

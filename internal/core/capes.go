@@ -19,7 +19,36 @@ import (
 //go:embed cape-og.png
 var capeOG []byte
 
-var capeTextures = map[string][]byte{"og": capeOG}
+//go:embed cape-xmas26-0.png
+var capeX0 []byte
+
+//go:embed cape-xmas26-1.png
+var capeX1 []byte
+
+//go:embed cape-xmas26-2.png
+var capeX2 []byte
+
+//go:embed cape-xmas26-3.png
+var capeX3 []byte
+
+//go:embed cape-xmas26-4.png
+var capeX4 []byte
+
+//go:embed cape-xmas26-5.png
+var capeX5 []byte
+
+//go:embed cape-xmas26-6.png
+var capeX6 []byte
+
+//go:embed cape-xmas26-7.png
+var capeX7 []byte
+
+// capeTextures: "<id>" is the still picture, "<id>_<n>" the frames of animated capes.
+var capeTextures = map[string][]byte{
+	"og": capeOG, "xmas26": capeX0,
+	"xmas26_0": capeX0, "xmas26_1": capeX1, "xmas26_2": capeX2, "xmas26_3": capeX3,
+	"xmas26_4": capeX4, "xmas26_5": capeX5, "xmas26_6": capeX6, "xmas26_7": capeX7,
+}
 
 // CapeInfo is what you own and wear; Rank is your OG number (1-10).
 type CapeInfo struct {
