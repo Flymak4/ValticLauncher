@@ -6,7 +6,7 @@ OUT=${1:-out}; mkdir -p "$OUT"; cd "$OUT"
 W=$(mktemp -d)
 curl -fsSL https://piston-meta.mojang.com/mc/game/version_manifest_v2.json -o "$W/manifest.json"
 
-CLASSES="GpuFormat Gui TextureProvider TextureHandle RenderSystem GpuDevice GpuTexture GpuTextureView GpuSampler SamplerCache TextureFormat AddressMode FilterMode CommandEncoder PanoramaRenderer Panorama CubeMap MouseButtonInfo GuiGraphics GuiGraphicsExtractor GuiPipeline Screen TitleScreen Minecraft Window NativeImage DynamicTexture AbstractTexture TextureManager ResourceLocation Identifier SelectWorldScreen JoinMultiplayerScreen OptionsScreen ConnectScreen ServerAddress ServerData ServerList RenderPipelines MouseButtonEvent SimpleSoundInstance Component"
+CLASSES="CapeLayer PlayerCapeModel SubmitNodeCollector OrderedSubmitNodeCollector PlayerRenderState AvatarRenderState HumanoidRenderState LivingEntityRenderState EntityRenderState ModelPart Model EntityModel RenderType RenderTypes PlayerModel PlayerRenderer AvatarRenderer RenderLayer GpuFormat Gui TextureProvider TextureHandle RenderSystem GpuDevice GpuTexture GpuTextureView GpuSampler SamplerCache TextureFormat AddressMode FilterMode CommandEncoder PanoramaRenderer Panorama CubeMap MouseButtonInfo GuiGraphics GuiGraphicsExtractor GuiPipeline Screen TitleScreen Minecraft Window NativeImage DynamicTexture AbstractTexture TextureManager ResourceLocation Identifier SelectWorldScreen JoinMultiplayerScreen OptionsScreen ConnectScreen ServerAddress ServerData ServerList RenderPipelines MouseButtonEvent SimpleSoundInstance Component"
 GREPS="UI_BUTTON_CLICK guiTextured GUI_TEXTURED"
 
 # pick release ids
