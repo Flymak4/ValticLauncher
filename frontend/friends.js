@@ -419,7 +419,37 @@ const PV = {
     if (this.stream) return this.stream;
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(), video: false });
     this.applyMic();
+    this.listen('me', this.stream);
     return this.stream;
+  },
+
+  // who is speaking, for the icon the game shows over their heads
+  meters: new Map(),
+  listen(id, stream) {
+    try {
+      this.ac = this.ac || mkAC();
+      const an = this.ac.createAnalyser(); an.fftSize = 256;
+      this.ac.createMediaStreamSource(stream).connect(an);
+      this.meters.set(id, { an, until: 0 });
+      if (!this.speakLoop) this.speakLoop = setInterval(() => this.speaking(), 150);
+    } catch (e) {}
+  },
+  speaking() {
+    const buf = new Uint8Array(128), now = Date.now(), names = [];
+    let me = false;
+    this.meters.forEach((m, id) => {
+      m.an.getByteTimeDomainData(buf);
+      let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      if (peak > 10) m.until = now + 400; // hold briefly so the icon doesn't flicker between words
+      if (m.until <= now) return;
+      if (id === 'me') { me = this.micOn(); return; }
+      const o = this.others.get(id), n = o && o.profiles && o.profiles.name;
+      if (n) names.push(n);
+    });
+    const key = (me ? '1' : '0') + names.sort().join(',');
+    if (key === this._talkKey && now - (this._talkAt || 0) < 2000) return;
+    this._talkKey = key; this._talkAt = now;
+    try { go().PvTalking(names, me); } catch (e) {}
   },
 
   async update(d) {
@@ -483,6 +513,7 @@ const PV = {
       const src = this.ac.createMediaStreamSource(e.streams[0]);
       p.gain = this.ac.createGain(); p.gain.gain.value = 0; p.pan = this.ac.createStereoPanner();
       src.connect(p.gain).connect(p.pan).connect(this.ac.destination);
+      this.listen(id, e.streams[0]);
       this.mix();
     };
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) this.drop(id); };
@@ -516,7 +547,7 @@ const PV = {
 
   drop(id, tell) {
     const p = this.peers.get(id); if (!p) return;
-    this.peers.delete(id); this.asked.delete(id);
+    this.peers.delete(id); this.asked.delete(id); this.meters.delete(id);
     if (tell) go().SendSignal(id, this.room, 'leave', '');
     try { p.pc.close(); } catch (e) {}
     p.audio.srcObject = null;
@@ -524,6 +555,7 @@ const PV = {
 
   stop() {
     [...this.peers.keys()].forEach(id => this.drop(id, true));
+    this.meters.clear();
     if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
     this.server = ''; this.room = ''; this.others.clear();
     this.report();

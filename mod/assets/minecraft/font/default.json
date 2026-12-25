@@ -1,6 +1,7 @@
 {
   "providers": [
     {"type": "bitmap", "file": "valtic:font/badge.png", "ascent": 7, "height": 8, "chars": ["\ue9a1"]},
-    {"type": "bitmap", "file": "valtic:font/badge_owner.png", "ascent": 7, "height": 8, "chars": ["\ue9a2"]}
+    {"type": "bitmap", "file": "valtic:font/badge_owner.png", "ascent": 7, "height": 8, "chars": ["\ue9a2"]},
+    {"type": "bitmap", "file": "valtic:font/speaking.png", "ascent": 7, "height": 8, "chars": ["\ue9a3"]}
   ]
 }

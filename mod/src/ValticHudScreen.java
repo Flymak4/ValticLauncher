@@ -110,6 +110,7 @@ public class ValticHudScreen extends Screen {
                     } catch (Throwable e) {
                         m = "Request failed: " + e.getMessage();
                     }
+                    System.out.println("[Valtic] add friend " + name + ": " + m);
                     addMsg = m;
                     addMsgAt = System.currentTimeMillis();
                     addBusy = false;
@@ -178,7 +179,8 @@ public class ValticHudScreen extends Screen {
         boolean released = !down && wasDown;
         wasDown = down;
         keysReady = true;
-        if (ValticScreen.rightShiftTapped() && listening == null) { onClose(); return; }
+        // Right Shift closes the menu, but not while typing a name (it's also the Shift key for capitals)
+        if (ValticScreen.rightShiftTapped() && listening == null && !addTyping) { onClose(); return; }
         ValticHud.tick();
         refreshFriends();
         if (editing) {

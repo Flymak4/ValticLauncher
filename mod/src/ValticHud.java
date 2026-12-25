@@ -699,28 +699,54 @@ public final class ValticHud {
 
     /** The name above a Valtic player's head, with the V in front (before any rank). Null = leave it. */
     public static Component badged(com.mojang.authlib.GameProfile p, Component cur) {
-        if (cur == null || p == null || !on("badges") || hasBadge(cur)) return null;
+        if (cur == null || p == null) return null;
+        String s = cur.getString();
+        if (s.startsWith(SPEAKING) || hasBadge(cur)) return null;
         Minecraft mc = Minecraft.getInstance();
         String n = profName(p).toLowerCase();
         boolean me = mc.player != null && profName(mc.player.getGameProfile()).equalsIgnoreCase(n);
-        if (!me && !valticNames.contains(n)) return null;
-        return Component.literal(badgeFor(n) + " ").append(cur);
+        boolean badge = on("badges") && (me || valticNames.contains(n));
+        boolean talk = talking(n, me);
+        if (!badge && !talk) return null;
+        String pre = (talk ? SPEAKING + " " : "") + (badge ? badgeFor(n) + " " : "");
+        return Component.literal(pre).append(cur);
+    }
+
+    static final String SPEAKING = "\uE9A3";   // speaker icon over someone talking in Valtic Voice
+
+    static boolean talking(String lowerName, boolean me) {
+        VoiceState v = VoiceState.cur;
+        if (v == null || !v.on) return false;
+        if (me) return v.meTalking;
+        if (v.talking != null) for (String t : v.talking) if (t.equalsIgnoreCase(lowerName)) return true;
+        return false;
     }
 
     /** Valtic Voice state from the launcher. */
     static final class VoiceState {
-        boolean on = true, muted;
+        boolean on = true, muted, meTalking;
         int near;
-        List<String> players;
+        List<String> players, talking;
         Map<String, Integer> vols;
         static volatile VoiceState cur = new VoiceState();
         private static long at;
 
         static void poll() {
             long now = System.currentTimeMillis();
-            if (now - at < 1500 || !Bridge.available()) return;
+            if (now - at < 300 || busy || !Bridge.available()) return;   // fast enough for the talking icon
             at = now;
+            busy = true;
             Thread t = new Thread(() -> {
+                try { fetch(); } finally { busy = false; }
+            }, "valtic-voice");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        private static volatile boolean busy;
+
+        private static void fetch() {
+            {
                 HttpResponse<String> r = Bridge.get("/voice/state");
                 if (r == null || r.statusCode() != 200) return;
                 try {
@@ -728,9 +754,7 @@ public final class ValticHud {
                     if (v != null) cur = v;
                 } catch (Throwable ignored) {
                 }
-            }, "valtic-voice");
-            t.setDaemon(true);
-            t.start();
+            }
         }
     }
 

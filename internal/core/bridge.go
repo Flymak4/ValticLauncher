@@ -289,6 +289,9 @@ func EnsureMenuMod(modsDir, mc, loader string) {
 	if loader == "fabric" || loader == "quilt" {
 		EnsureMods(modsDir, mc, loader, "fabric-api")
 	}
+	// e4mc gives hosted worlds a public address where it's built for this version;
+	// elsewhere the launcher's own tunnel (tunnel.go) does it.
+	EnsureMods(modsDir, mc, loader, "e4mc")
 	dst := filepath.Join(modsDir, want)
 	if b, err := os.ReadFile(dst); err == nil && len(b) == len(data) && string(b) == string(data) {
 		return

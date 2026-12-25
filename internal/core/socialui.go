@@ -374,9 +374,16 @@ func registerSocialRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.H
 	}
 	// in-game Host world screen: the address e4mc gave this world, once it's open
 	mux.HandleFunc("/host/state", auth(func(w http.ResponseWriter, r *http.Request) {
+		if port, _ := strconv.Atoi(r.URL.Query().Get("port")); port > 0 {
+			HostOpened(port) // the mod says which port the world opened on
+		}
 		p := CurrentPresence()
+		_, herr := HostStatus()
+		if p.JoinCode != "" {
+			herr = ""
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"code": p.JoinCode, "hosting": p.JoinCode != ""})
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": p.JoinCode, "hosting": p.JoinCode != "", "error": herr})
 	}))
 	mux.HandleFunc("/social/rev", auth(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprint(w, socialRev(socialData()))

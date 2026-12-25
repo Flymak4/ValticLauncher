@@ -27,7 +27,7 @@ public class ValticHostScreen extends Screen {
     private String error = "";
     private final java.util.Set<String> invited = new java.util.HashSet<>();
 
-    static final class HostState { String code = ""; boolean hosting; }
+    static final class HostState { String code = ""; String error = ""; boolean hosting; }
     private static volatile HostState state = new HostState();
     private static volatile long stateAt;
 
@@ -55,11 +55,14 @@ public class ValticHostScreen extends Screen {
                 .bounds(8, 8, 100, 20).build();
     }
 
+    private static volatile int hostPort;
+
     private static void refreshState() {
         if (System.currentTimeMillis() - stateAt < 1500 || !Bridge.available()) return;
         stateAt = System.currentTimeMillis();
+        final int port = hostPort;
         Thread t = new Thread(() -> {
-            HttpResponse<String> r = Bridge.get("/host/state");
+            HttpResponse<String> r = Bridge.get("/host/state" + (port > 0 ? "?port=" + port : ""));
             if (r != null && r.statusCode() == 200) {
                 try {
                     HostState s = new Gson().fromJson(r.body(), HostState.class);
@@ -74,6 +77,12 @@ public class ValticHostScreen extends Screen {
 
     @Override
     public void onClose() { ValticScreen.open(parent); }
+
+    private String fit(String s, int w) {
+        if (font.width(s) <= w) return s;
+        while (s.length() > 1 && font.width(s + "...") > w) s = s.substring(0, s.length() - 1);
+        return s + "...";
+    }
 
     private boolean in(int x, int y, int w, int h) { return mx >= x && my >= y && mx < x + w && my < y + h; }
 
@@ -117,11 +126,14 @@ public class ValticHostScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         try {
             GameType gt = mode == 1 ? GameType.CREATIVE : mode == 2 ? GameType.ADVENTURE : GameType.SURVIVAL;
+            int port = HttpUtil.getAvailablePort();
 //#if MC>=260200
-            boolean ok = publish(mc.getSingleplayerServer(), gt, cheats, HttpUtil.getAvailablePort());
+            boolean ok = publish(mc.getSingleplayerServer(), gt, cheats, port);
 //#else
-            boolean ok = mc.getSingleplayerServer().publishServer(gt, cheats, HttpUtil.getAvailablePort());
+            boolean ok = mc.getSingleplayerServer().publishServer(gt, cheats, port);
 //#endif
+            System.out.println("[Valtic] host world: opened=" + ok + " port=" + port);
+            if (ok) hostPort = port;
             error = ok ? "" : "Couldn't open the world. Try again.";
             stateAt = 0;
         } catch (Throwable e) {
@@ -181,9 +193,11 @@ public class ValticHostScreen extends Screen {
             if (button(g, px + pw - 88, py + ph - 30, 76, 20, "Back", false)) { onClose(); return; }
         } else {
             HostState s = state;
-            String addr = s.code == null || s.code.isEmpty() ? "Getting your address..." : s.code;
+            boolean noCode = s.code == null || s.code.isEmpty();
+            boolean failed = noCode && s.error != null && !s.error.isEmpty();
+            String addr = !noCode ? s.code : failed ? s.error + " (retrying)" : !Bridge.available() ? "Open the game from the Valtic launcher to get an address" : "Getting your address...";
             str(g, "Address", px + 12, py + 32, 0xFF8892AE);
-            str(g, addr, px + 12, py + 44, s.code == null || s.code.isEmpty() ? 0xFF8892AE : 0xFF6BE38A);
+            str(g, fit(addr, pw - 90), px + 12, py + 44, noCode ? (failed ? 0xFFFF6B6B : 0xFF8892AE) : 0xFF6BE38A);
             boolean have = s.code != null && !s.code.isEmpty();
             if (have && button(g, px + pw - 72, py + 38, 60, 16, "Copy", false)) {
                 mc.keyboardHandler.setClipboard(s.code);

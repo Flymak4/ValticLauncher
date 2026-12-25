@@ -52,7 +52,18 @@ var (
 	PvOn    = true
 	PvMuted bool
 	PvNear  int
+
+	pvTalk   []string // Minecraft names of nearby Valtic players speaking right now
+	pvMeTalk bool     // we're speaking
+	pvTalkAt time.Time
 )
+
+// PvTalking is called by the web view when who is speaking changes (for the icon over heads).
+func PvTalking(names []string, me bool) {
+	pvMu.Lock()
+	pvTalk, pvMeTalk, pvTalkAt = names, me, time.Now()
+	pvMu.Unlock()
+}
 
 // PvReport is called by the web view whenever Valtic Voice is switched on/off, muted or connects.
 func PvReport(on, muted bool, near int) {
@@ -102,7 +113,11 @@ func registerVoiceRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.Ha
 	}))
 	mux.HandleFunc("/voice/state", auth(func(w http.ResponseWriter, r *http.Request) {
 		pvMu.Lock()
-		st := map[string]any{"on": PvOn, "muted": PvMuted, "near": PvNear, "players": append([]string{}, pvNames...)}
+		talk, me := append([]string{}, pvTalk...), pvMeTalk
+		if time.Since(pvTalkAt) > 5*time.Second { // web view stopped reporting
+			talk, me = nil, false
+		}
+		st := map[string]any{"on": PvOn, "muted": PvMuted, "near": PvNear, "players": append([]string{}, pvNames...), "talking": talk, "meTalking": me}
 		pvMu.Unlock()
 		st["vols"] = VoiceVolumes()
 		w.Header().Set("Content-Type", "application/json")

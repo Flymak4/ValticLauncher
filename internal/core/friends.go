@@ -367,6 +367,7 @@ func WatchGameLine(line, version string) {
 		p.JoinCode = reE4mc.FindStringSubmatch(line)[1]
 		p.Activity = "Hosting a world"
 		changed = true
+		noteE4mc()
 	case strings.Contains(line, "Starting integrated minecraft server"):
 		p.Activity, p.Server, p.JoinCode = "Singleplayer", "", ""
 		changed = true
@@ -381,6 +382,9 @@ func WatchGameLine(line, version string) {
 	case strings.Contains(line, "Stopping singleplayer server") || strings.Contains(line, "Disconnected from server"):
 		p.Activity, p.Server, p.JoinCode = "In menus", "", ""
 		changed = true
+		StopTunnel()
+	default:
+		watchHostLine(line)
 	}
 	if changed {
 		p.Version = version

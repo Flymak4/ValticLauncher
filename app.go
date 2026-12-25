@@ -645,6 +645,9 @@ func (a *App) SendGroupMessage(gid, body string) string {
 // PvReport tells the launcher Valtic Voice's state so the in-game menu can show it.
 func (a *App) PvReport(on, muted bool, near int) { core.PvReport(on, muted, near) }
 
+// PvTalking tells the launcher who is speaking in Valtic Voice (the game shows an icon over their heads).
+func (a *App) PvTalking(names []string, me bool) { core.PvTalking(names, me) }
+
 func (a *App) SendSignal(to, room, kind, payload string) string {
 	return errStr(core.SendSignal(to, room, kind, payload))
 }

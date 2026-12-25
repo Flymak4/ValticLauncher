@@ -228,6 +228,47 @@ public class ValticScreen extends Screen {
         for (int[] m : more) k.add(m);
         KEYS = k.toArray(new int[0][]);
     }
+    /** The character key i types: letters follow Shift and Caps Lock, other keys just Shift. */
+    static char keyChar(int i, boolean shift, boolean caps) {
+        int[] k = KEYS[i];
+        boolean letter = k[2] >= 'a' && k[2] <= 'z';
+        return (char) ((letter ? shift ^ caps : shift) ? k[3] : k[2]);
+    }
+
+    static final int[] K_CAPS = {280, 57};
+    private static boolean capsToggle, capsWasDown;
+    private static long capsAt;
+    private static boolean capsCached;
+    private static java.lang.reflect.Method sdlMods;
+    private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase().startsWith("windows");
+
+    /** Is Caps Lock on? Asks the system where it can; otherwise counts Caps Lock presses. */
+    static boolean capsOn() {
+        boolean down = keyDown(K_CAPS);
+        if (down && !capsWasDown) capsToggle = !capsToggle;
+        capsWasDown = down;
+//#if MC>=260300
+        try {
+            if (sdlMods == null) for (java.lang.reflect.Method m : Class.forName("org.lwjgl.sdl.SDLKeyboard").getMethods())
+                if (m.getName().equals("SDL_GetModState") && m.getParameterCount() == 0) { sdlMods = m; break; }
+            if (sdlMods != null) return (((Number) sdlMods.invoke(null)).intValue() & 0x2000) != 0;
+        } catch (Throwable ignored) {
+        }
+//#endif
+        long now = System.currentTimeMillis();
+        if (!WINDOWS) return capsToggle;   // AWT can clash with the game window outside Windows
+        if (now - capsAt > 250 || down) {
+            capsAt = now;
+            try {
+                capsCached = java.awt.Toolkit.getDefaultToolkit().getLockingKeyState(java.awt.event.KeyEvent.VK_CAPS_LOCK);
+                capsToggle = capsCached;
+            } catch (Throwable t) {
+                capsCached = capsToggle;
+            }
+        }
+        return capsCached;
+    }
+
     static final int[] K_ENTER = {257, 40}, K_PAD_ENTER = {335, 88}, K_BACK = {259, 42}, K_LSHIFT = {340, 225}, K_RSHIFT = {344, 229};
 
     // keys a hotkey can be set to, beyond letters/numbers/symbols: {glfw, SDL}
@@ -380,8 +421,9 @@ public class ValticScreen extends Screen {
         long now = System.currentTimeMillis();
         boolean shift = keyDown(K_LSHIFT) || keyDown(K_RSHIFT);
         StringBuilder typed = new StringBuilder();
+        boolean caps = capsOn();
         for (int i = 0; i < KEYS.length; i++) {
-            if (rep(i, keyDown(KEYS[i]), now)) typed.append((char) (shift ? KEYS[i][3] : KEYS[i][2]));
+            if (rep(i, keyDown(KEYS[i]), now)) typed.append(keyChar(i, shift, caps));
         }
         boolean back = rep(1000, keyDown(K_BACK), now);
         boolean enter = rep(1001, keyDown(K_ENTER) || keyDown(K_PAD_ENTER), now);
@@ -439,7 +481,8 @@ public class ValticScreen extends Screen {
         long now = System.currentTimeMillis();
         boolean shift = keyDown(K_LSHIFT) || keyDown(K_RSHIFT);
         StringBuilder t = new StringBuilder();
-        for (int i = 0; i < KEYS.length; i++) if (repAt(at, i, keyDown(KEYS[i]), now)) t.append((char) (shift ? KEYS[i][3] : KEYS[i][2]));
+        boolean caps = capsOn();
+        for (int i = 0; i < KEYS.length; i++) if (repAt(at, i, keyDown(KEYS[i]), now)) t.append(keyChar(i, shift, caps));
         out[0] = repAt(at, 1000, keyDown(K_BACK), now);
         out[1] = repAt(at, 1001, keyDown(K_ENTER) || keyDown(K_PAD_ENTER), now);
         return t.toString();

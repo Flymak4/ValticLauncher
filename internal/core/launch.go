@@ -165,6 +165,7 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 		emit.send("log", line)
 		WatchGameLine(line, launchMC(id))
 	}
+	StopTunnel() // the game closed: the hosted world is gone
 	if err := cmd.Wait(); err != nil && ctx.Err() == nil {
 		return fmt.Errorf("Minecraft closed unexpectedly (%v)\n%s", err, strings.Join(tail[max(0, len(tail)-8):], "\n"))
 	}
