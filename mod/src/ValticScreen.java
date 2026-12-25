@@ -181,6 +181,19 @@ public class ValticScreen extends Screen {
         }
     }
 
+    private final long openedAt = System.currentTimeMillis();
+    private boolean rsFirst = true, rsBlocked;
+
+    /** A Right Shift tap that started while this screen was open (a press carried over from
+     *  the game, a loading screen or the last screen doesn't count). */
+    private boolean menuTapHere() {
+        boolean down = keyDown(ValticHud.key("menu"));
+        if (rsFirst) { rsFirst = false; rsBlocked = down; }
+        boolean tap = rightShiftTapped();
+        if (rsBlocked) { if (!down) rsBlocked = false; return false; }
+        return tap && System.currentTimeMillis() - openedAt > 800;
+    }
+
     /** true: the friends screen (Right Shift), drawn over the game. */
     private final boolean social;
     private final Screen parent;
@@ -413,6 +426,7 @@ public class ValticScreen extends Screen {
 
     /** What you're typing in the friends screen. Kept here and drawn by the game, so it's instant. */
     private final StringBuilder draft = new StringBuilder();
+    private final boolean[] selAll = new boolean[1];   // Ctrl+A: everything selected
     /** True after the message box is clicked: only then do keys type into it. */
     private boolean typing;
 
@@ -429,6 +443,8 @@ public class ValticScreen extends Screen {
         boolean enter = rep(1001, keyDown(K_ENTER) || keyDown(K_PAD_ENTER), now);
         if (!keysReady) { keysReady = true; return; }   // ignore keys already held when it opened
         if (!typing) return;
+        if (ctrlEdit(draft, selAll, keyAt, 300, false)) { typed.setLength(0); back = false; }
+        if (selAll[0] && (typed.length() > 0 || back)) { draft.setLength(0); selAll[0] = false; back = false; }
         if (typed.length() > 0 && draft.length() < 300) draft.append(typed);
         if (back && draft.length() > 0) draft.setLength(draft.length() - 1);
         if (enter && draft.toString().trim().length() > 0) {
@@ -436,6 +452,7 @@ public class ValticScreen extends Screen {
             String act = f != null && f.inputAct != null && !f.inputAct.isEmpty() ? f.inputAct : "s:send:";
             Bridge.action(act + draft.toString().trim());
             draft.setLength(0);
+            selAll[0] = false;
             if (!social) typing = false;
         }
     }
@@ -465,7 +482,11 @@ public class ValticScreen extends Screen {
             t = f.inputHint != null && !f.inputHint.isEmpty() ? f.inputHint : "Click here to type a message";
             col = 0xFF6F7792;
         } else {
-            if ((System.currentTimeMillis() / 500) % 2 == 0) t += "_";
+            if (selAll[0] && !t.isEmpty()) {
+                String vis = t;
+                while (vis.length() > 1 && mc.font.width(vis) > w) vis = vis.substring(1);
+                g.fill(x - 1, y - 1, x + mc.font.width(vis) + 1, y + 9, 0xAA3B66F5);
+            } else if ((System.currentTimeMillis() / 500) % 2 == 0) t += "_";
             while (t.length() > 1 && mc.font.width(t) > w) t = t.substring(1);
         }
 //#if MC>=260100
@@ -473,6 +494,39 @@ public class ValticScreen extends Screen {
 //#else
         g.drawString(mc.font, t, x, y, col);
 //#endif
+    }
+
+    static final int[] K_LCTRL = {341, 224}, K_RCTRL = {345, 228}, K_A = {65, 4}, K_C = {67, 6}, K_X = {88, 27}, K_PASTE = {86, 25};
+
+    static boolean ctrlDown() { return keyDown(K_LCTRL) || keyDown(K_RCTRL); }
+
+    /** Ctrl+A select all, Ctrl+C copy, Ctrl+X cut, Ctrl+V paste. Returns true while Ctrl is held
+     *  (so the letter keys don't also type). */
+    static boolean ctrlEdit(StringBuilder b, boolean[] sel, java.util.Map<Integer, Long> at, int max, boolean nameOnly) {
+        if (!ctrlDown()) return false;
+        long now = System.currentTimeMillis();
+        Minecraft mc = Minecraft.getInstance();
+        if (repAt(at, 2001, keyDown(K_A), now)) sel[0] = b.length() > 0;
+        if (repAt(at, 2002, keyDown(K_C), now) && b.length() > 0) {
+            try { mc.keyboardHandler.setClipboard(b.toString()); } catch (Throwable ignored) {}
+        }
+        if (repAt(at, 2003, keyDown(K_X), now) && b.length() > 0) {
+            try { mc.keyboardHandler.setClipboard(b.toString()); } catch (Throwable ignored) {}
+            b.setLength(0);
+            sel[0] = false;
+        }
+        if (repAt(at, 2004, keyDown(K_PASTE), now)) {
+            String clip = "";
+            try { clip = mc.keyboardHandler.getClipboard(); } catch (Throwable ignored) {}
+            if (clip == null) clip = "";
+            StringBuilder ok = new StringBuilder();
+            for (char ch : clip.toCharArray()) {
+                if (nameOnly ? (Character.isLetterOrDigit(ch) || ch == '_') : (ch >= ' ' && ch != 127)) ok.append(ch);
+            }
+            if (sel[0]) { b.setLength(0); sel[0] = false; }
+            for (int i = 0; i < ok.length() && b.length() < max; i++) b.append(ok.charAt(i));
+        }
+        return true;
     }
 
     /** Typing for other Valtic screens (Right Shift > Add friend): returns the letters typed this frame;
@@ -582,10 +636,10 @@ public class ValticScreen extends Screen {
             if (Minecraft.getInstance().level == null) panorama(g, pt);
             g.fill(0, 0, width, height, 0x99000000);
             pollTyping();
-            if (rightShiftTapped()) { onClose(); return; }
+            if (menuTapHere() && !(typing && draft.length() > 0)) { onClose(); return; }
         } else {
             if (f != null && f.iw > 0) pollTyping(); else typing = false;
-            if (rightShiftTapped()) { open(new ValticScreen(true, this)); return; }
+            if (menuTapHere() && !(typing && draft.length() > 0)) { open(new ValticScreen(true, this)); return; }
             if (f == null || !f.bg) panorama(g, pt);
         }
         if (f == null || ui == null) return;

@@ -363,6 +363,40 @@ public final class ValticHud {
 
     /** Set by the FOV mixin every time the game asks for the field of view. */
     public static volatile long fovHookAt;
+    /** Set when NeoForge's FOV event zoomed this frame (so the mixins don't zoom twice). */
+    public static volatile long fovEventAt;
+
+    public static boolean fovEventFresh() { return System.nanoTime() - fovEventAt < 200_000_000L; }
+
+    /** NeoForge's ComputeFov event: zoom the FOV there (works on every NeoForge version). */
+    public static double fovFromEvent(double fov) {
+        fovEventAt = System.nanoTime();
+        fovHookAt = System.currentTimeMillis();
+        double z = zoomScale();
+        return z != 1 ? fov / z : fov;
+    }
+
+    private static boolean zoomScrollOn() {
+        Mod z = mods.get("zoom");
+        return zooming && zoomOn && z != null && z.scroll;
+    }
+
+    /** One wheel notch while zoomed (d = -1 up, +1 down). True = swallow it (don't move the hotbar). */
+    public static boolean zoomScroll(int d) {
+        if (!zoomScrollOn()) return false;
+        zoomAmt = Math.max(1.5, Math.min(50, zoomAmt * Math.pow(1.25, -d)));
+        return true;
+    }
+
+    /** The game wants to change hotbar slot while zoomed: treat a wheel-sized step as zoom. */
+    public static boolean zoomScrollTo(int s) {
+        if (!zoomScrollOn() || zoomSlot < 0 || s == zoomSlot) return false;
+        int d = s - zoomSlot;
+        if (d > 4) d -= 9;
+        if (d < -4) d += 9;
+        if (Math.abs(d) != 1) return false;   // number keys still pick a slot
+        return zoomScroll(d);
+    }
 
     private static volatile double zoomTarget = 1;
     private static volatile boolean zoomSmooth = true;

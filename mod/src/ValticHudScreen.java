@@ -85,6 +85,7 @@ public class ValticHudScreen extends Screen {
     private static volatile long addMsgAt;
     private static final java.util.Map<Integer, Long> addKeys = new java.util.HashMap<>();
     private static final boolean[] addOut = new boolean[2];
+    private static final boolean[] addSel = new boolean[1];
 
     private void drawAddFriend(GG g, int fx, int y, int fw) {
         int x = fx + 6, w = fw - 12, h = 16;
@@ -93,6 +94,8 @@ public class ValticHudScreen extends Screen {
         else if (click && addTyping) addTyping = false;
         if (addTyping) {
             String t = ValticScreen.typeKeys(addKeys, addOut);
+            if (ValticScreen.ctrlEdit(addDraft, addSel, addKeys, 16, true)) { t = ""; addOut[0] = false; }
+            if (addSel[0] && (!t.isEmpty() || addOut[0])) { addDraft.setLength(0); addSel[0] = false; addOut[0] = false; }
             for (char ch : t.toCharArray())
                 if ((Character.isLetterOrDigit(ch) || ch == '_') && addDraft.length() < 16) addDraft.append(ch);
             if (addOut[0] && addDraft.length() > 0) addDraft.setLength(addDraft.length() - 1);
@@ -125,7 +128,8 @@ public class ValticHudScreen extends Screen {
             int c = 0xFF4F8CFF;
             g.fill(x, y, x + w, y + 1, c); g.fill(x, y + h - 1, x + w, y + h, c);
             g.fill(x, y, x + 1, y + h, c); g.fill(x + w - 1, y, x + w, y + h, c);
-            String t = addDraft.toString() + ((System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
+            if (addSel[0] && addDraft.length() > 0) g.fill(x + 4, y + 3, x + 6 + font.width(clip(addDraft.toString(), w - 10)), y + 13, 0xAA3B66F5);
+            String t = addDraft.toString() + (!addSel[0] && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
             if (addDraft.length() == 0) str(g, (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "", x + 5, y + 4, 0xFFFFFFFF);
             else str(g, clip(t, w - 10), x + 5, y + 4, 0xFFFFFFFF);
         } else {
