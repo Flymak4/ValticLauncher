@@ -336,7 +336,19 @@ public final class ValticHud {
 
         zoomTarget = zoomOn ? zoomAmt : 1;
         zoomSmooth = z.smooth;
+        // if this version's FOV hook isn't firing, zoom by changing the FOV setting instead
+        boolean noHook = System.currentTimeMillis() - fovHookAt > 1500;
+        if (noHook) {
+            double f = zoomScale();
+            try {
+                if (fovOrig == null) fovOrig = mc.options.fov().get();
+                int base = fovOrig instanceof Integer ? (Integer) fovOrig : 70;
+                setRaw(mc.options.fov(), Integer.valueOf((int) Math.max(1, Math.round(base / f))));
+            } catch (Throwable ignored) {
+            }
+        }
         if (!zoomOn && Math.abs(zoomFactor - 1) < 0.01) {
+            if (fovOrig != null) { try { setRaw(mc.options.fov(), fovOrig); } catch (Throwable ignored) {} fovOrig = null; }
             if (sensOrig != null) setRaw(mc.options.sensitivity(), sensOrig);
             zoomFactor = 1;
             zoomAt = 0;
@@ -348,6 +360,10 @@ public final class ValticHud {
             setRaw(mc.options.sensitivity(), Double.valueOf(sens));
         }
     }
+
+    /** Set by the FOV mixin every time the game asks for the field of view. */
+    public static volatile long fovHookAt;
+    private static Object fovOrig;
 
     private static volatile double zoomTarget = 1;
     private static volatile boolean zoomSmooth = true;

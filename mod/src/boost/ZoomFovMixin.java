@@ -14,6 +14,7 @@ public abstract class ZoomFovMixin {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true, require = 0)
     private void valtic$zoom(CallbackInfoReturnable<Float> cir) {
         try {
+            ValticHud.fovHookAt = System.currentTimeMillis();
             double z = ValticHud.zoomScale();
             if (z != 1) cir.setReturnValue((float) (cir.getReturnValueF() / z));
         } catch (Throwable ignored) {
@@ -23,6 +24,7 @@ public abstract class ZoomFovMixin {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true, require = 0)
     private void valtic$zoom(CallbackInfoReturnable<Double> cir) {
         try {
+            ValticHud.fovHookAt = System.currentTimeMillis();
             double z = ValticHud.zoomScale();
             if (z != 1) cir.setReturnValue(cir.getReturnValue() / z);
         } catch (Throwable ignored) {

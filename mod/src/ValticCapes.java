@@ -135,6 +135,30 @@ public final class ValticCapes {
         return id + "_" + (int) ((System.currentTimeMillis() / 180L) % n);
     }
 
+    /** True when this player (entity or render state) wears a Valtic cape: works on every version by
+     *  looking for a cape texture in the "valtic" namespaces. Used to sit the elytra closer to the back. */
+    public static boolean valticCapeOn(Object o) {
+        if (o == null) return false;
+        try {
+            Object skin = null;
+            for (String m : new String[]{"getSkin", "getCloakTextureLocation"}) {
+                try { java.lang.reflect.Method mm = o.getClass().getMethod(m); Object r = mm.invoke(o); if (m.startsWith("getCloak")) return r != null && r.toString().contains("valtic"); skin = r; break; } catch (NoSuchMethodException ignored) {}
+            }
+            if (skin == null) {
+                Class<?> c = o.getClass();
+                while (c != null && skin == null) {
+                    try { java.lang.reflect.Field f = c.getDeclaredField("skin"); f.setAccessible(true); skin = f.get(o); } catch (NoSuchFieldException e) { c = c.getSuperclass(); }
+                }
+            }
+            if (skin == null) return false;
+            for (String m : new String[]{"capeTexture", "cape"}) {
+                try { Object r = skin.getClass().getMethod(m).invoke(skin); return r != null && r.toString().contains("valtic"); } catch (NoSuchMethodException ignored) {}
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     public static String wornBy(String name) {
         return name == null ? null : wearing.get(name.toLowerCase());
     }

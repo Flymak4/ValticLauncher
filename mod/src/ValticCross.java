@@ -50,10 +50,10 @@ public final class ValticCross {
         // log where the game's crosshair is drawn (helps when a new version moves it)
         try {
             StringBuilder sb = new StringBuilder();
-            for (String cn : new String[]{"net.minecraft.client.gui.Gui", "net.minecraft.client.gui.Hud"}) {
+            for (String cn : new String[]{"net.minecraft.client.gui.Gui", "net.minecraft.client.gui.Hud", "net.minecraft.client.renderer.GameRenderer"}) {
                 try {
                     for (java.lang.reflect.Method m : Class.forName(cn).getDeclaredMethods())
-                        if (m.getName().toLowerCase().contains("crosshair")) sb.append(cn.substring(cn.lastIndexOf('.') + 1)).append('.').append(m.getName()).append(' ');
+                        if (m.getName().toLowerCase().contains("crosshair") || m.getName().toLowerCase().contains("fov")) sb.append(cn.substring(cn.lastIndexOf('.') + 1)).append('.').append(m.getName()).append(' ');
                 } catch (ClassNotFoundException ignored) {
                 }
             }
