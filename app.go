@@ -124,6 +124,8 @@ func (a *App) startup(ctx context.Context) {
 	core.OnBridgePrefix("callstart:", func(arg string) { a.emit("call-action", "call:"+arg) })
 	// push-to-talk from the game: "talk", "quiet", "mode:1", "mode:0"
 	core.OnBridgePrefix("pvptt:", func(arg string) { a.emit("pv-ptt", arg) })
+	// Add friend typed on the in-game title screen (Social tab)
+	core.OnBridgePrefix("addfriend:", func(arg string) { go core.MenuAddFriend(arg) })
 	// volume for one player: "<name>:<percent>"
 	core.OnBridgePrefix("pvvol:", func(arg string) {
 		if i := strings.LastIndex(arg, ":"); i > 0 {

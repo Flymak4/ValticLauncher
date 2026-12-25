@@ -61,6 +61,8 @@ type MenuLayout struct {
 	} `json:"panel"`
 	CapeKey  string                   `json:"capeKey"`
 	Input    struct{ X, Y, W, H int } `json:"input"` // friends screen: where the game draws the typed text
+	InputAct  string `json:"inputAct"`  // what the game sends with the typed text ("" = chat message)
+	InputHint string `json:"inputHint"` // shown in the empty box
 	panelImg *image.RGBA              // drawn separately so the game can animate it
 	SkinKey  string                   `json:"skinKey"`
 	Slim     bool                     `json:"slim"`
@@ -83,6 +85,7 @@ type MenuData struct {
 	MCLabel  string
 	BG       image.Image // background picture
 	SignedIn bool        // friends account
+	FriendMsg string     // result of the last "Add friend" from the title screen
 	Tab      string
 	Page     int
 	Skins    []SkinCard
@@ -135,6 +138,9 @@ type mcanvas struct {
 	blur  *image.RGBA
 	s     float64
 	rects []MenuRect
+	// a text box the game types into (title screen Social: Add friend)
+	inX, inY, inW, inH float64
+	inAct, inHint      string
 }
 
 func hexc(v uint32, a float64) color.NRGBA {
@@ -608,6 +614,10 @@ func RenderMenu(d MenuData, w, h int, bgKey string, needBase bool) (*image.RGBA,
 	c.text(LW-18-c.measure(nm, "inter-400", 10, 0), 720-22, nm, "inter-400", 10, color.NRGBA{200, 206, 224, 115}, 12, 0)
 
 	lay.Rects = c.rects
+	if c.inW > 0 {
+		lay.Input.X, lay.Input.Y, lay.Input.W, lay.Input.H = int(c.px(c.inX)), int(c.px(c.inY)), int(c.px(c.inW)), int(c.px(c.inH))
+		lay.InputAct, lay.InputHint = c.inAct, c.inHint
+	}
 	return base, c.img, lay
 }
 

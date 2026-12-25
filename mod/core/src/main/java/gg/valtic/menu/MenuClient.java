@@ -31,6 +31,7 @@ public final class MenuClient {
         public double zoom = 1;
         public int qx, qy, qw, qh;   // side panel spot
         public int ix, iy, iw, ih;   // friends screen: where the typed text goes
+        public String inputAct = "", inputHint = "";  // what to send with it ("" = chat message), empty-box hint
     }
 
     /** The cape shown in the wardrobe, ARGB (null = none). */
@@ -160,6 +161,8 @@ public final class MenuClient {
             f.ix = in.get("X").getAsInt(); f.iy = in.get("Y").getAsInt();
             f.iw = in.get("W").getAsInt(); f.ih = in.get("H").getAsInt();
         }
+        if (o.has("inputAct") && !o.get("inputAct").isJsonNull()) f.inputAct = o.get("inputAct").getAsString();
+        if (o.has("inputHint") && !o.get("inputHint").isJsonNull()) f.inputHint = o.get("inputHint").getAsString();
         JsonObject an = o.has("anim") ? o.getAsJsonObject("anim") : null;
         if (an != null) {
             f.ax = an.get("X").getAsInt(); f.ay = an.get("Y").getAsInt();

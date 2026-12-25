@@ -765,11 +765,15 @@ public final class ValticHud {
             if (m == null || (!m.on && !editing)) continue;
             if (!m.on) continue;
             int x = Math.round(m.x * sw), y = Math.round(m.y * sh);
+            // keep it on screen for this frame only: the saved spot stays the same, so going
+            // out of fullscreen and back doesn't move your widgets
+            int[] last = bounds.get(id);
+            if (last != null) {
+                if (x + last[2] > sw) x = Math.max(0, sw - last[2]);
+                if (y + last[3] > sh) y = Math.max(0, sh - last[3]);
+            }
             int[] wh = draw(g, id, m, x, y);
             int w = Math.round(wh[0] * m.scale), h = Math.round(wh[1] * m.scale);
-            // keep it on screen
-            if (x + w > sw) { m.x = Math.max(0, (sw - w) / (float) sw); }
-            if (y + h > sh) { m.y = Math.max(0, (sh - h) / (float) sh); }
             bounds.put(id, new int[]{x, y, w, h});
             if (editing) {
                 int c = id.equals(selected) ? 0xFF6FA0FF : 0x99FFFFFF;

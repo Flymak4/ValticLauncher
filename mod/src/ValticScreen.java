@@ -390,8 +390,11 @@ public class ValticScreen extends Screen {
         if (typed.length() > 0 && draft.length() < 300) draft.append(typed);
         if (back && draft.length() > 0) draft.setLength(draft.length() - 1);
         if (enter && draft.toString().trim().length() > 0) {
-            Bridge.action("s:send:" + draft);
+            MenuClient.Frame f = shown;
+            String act = f != null && f.inputAct != null && !f.inputAct.isEmpty() ? f.inputAct : "s:send:";
+            Bridge.action(act + draft.toString().trim());
             draft.setLength(0);
+            if (!social) typing = false;
         }
     }
 
@@ -417,7 +420,7 @@ public class ValticScreen extends Screen {
         String t = draft.toString();
         int col = 0xFFF1F3FA;
         if (t.isEmpty() && !typing) {
-            t = "Click here to type a message";
+            t = f.inputHint != null && !f.inputHint.isEmpty() ? f.inputHint : "Click here to type a message";
             col = 0xFF6F7792;
         } else {
             if ((System.currentTimeMillis() / 500) % 2 == 0) t += "_";
@@ -518,6 +521,7 @@ public class ValticScreen extends Screen {
             pollTyping();
             if (rightShiftTapped()) { onClose(); return; }
         } else {
+            if (f != null && f.iw > 0) pollTyping(); else typing = false;
             if (rightShiftTapped()) { open(new ValticScreen(true, this)); return; }
             if (f == null || !f.bg) panorama(g, pt);
         }
@@ -545,7 +549,7 @@ public class ValticScreen extends Screen {
             drawPlayer(g, f, s, mx, my, dt);
         }
         draw(g, ui, 0, 0, width, height, 0, 0, ui.w, ui.h);
-        if (social) drawDraft(g, f, s);
+        if (social || (f != null && f.iw > 0)) drawDraft(g, f, s);
         if (panelTex != null && f.qw > 0 && ward) {
             double t = Math.min(1, (nowNs - panelAt) / 1e9 / 0.35);
             double e = 1 - Math.pow(1 - t, 3);
@@ -759,7 +763,7 @@ public class ValticScreen extends Screen {
 
     private boolean click(double x, double y) {
         double s = scale();
-        if (social && shown != null && shown.iw > 0) {
+        if (shown != null && shown.iw > 0) {
             double px = x * s, py = y * s;
             boolean in = px >= shown.ix - 12 && px <= shown.ix + shown.iw + 12 && py >= shown.iy && py <= shown.iy + shown.ih;
             typing = in;

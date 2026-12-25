@@ -27,7 +27,7 @@ func main() {
 		AssetServer:      &assetserver.Options{Assets: ui},
 		OnStartup:        app.startup,
 		Bind:             []interface{}{app},
-		Windows:          &windows.Options{WebviewIsTransparent: false, DisableWindowIcon: false},
+		Windows:          &windows.Options{WebviewIsTransparent: false, DisableWindowIcon: false, WebviewGpuIsDisabled: true},
 	})
 	if err != nil {
 		panic(err)

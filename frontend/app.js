@@ -574,7 +574,6 @@ async function init() {
 }
 window.VL = { st, toast, esc };
 window.addEventListener('DOMContentLoaded', () => (window.go ? Promise.resolve() : new Promise(r => setTimeout(r, 200))).then(init));
-})();
 
 // ---------- Valtic capes ----------
 const CAPE_NAMES = { og: 'OG Cape' };
@@ -620,3 +619,4 @@ async function checkCapeUnlock(tries, force) {
   $('#cuEquip').onclick = async () => { const e = await go().SetValticCape('og'); if (e) toast(e); else toast('OG Cape equipped'); close(); renderValticCapes(); };
 }
 setTimeout(() => checkCapeUnlock(0), 2500);
+})();

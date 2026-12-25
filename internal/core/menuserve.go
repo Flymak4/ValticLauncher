@@ -159,6 +159,7 @@ func menuData() MenuData {
 		d.Skins = wardrobeCards()
 	case "social":
 		d.Friends = menuFriends()
+		d.FriendMsg = menuFriendMsg()
 	case "servers":
 		var saved []SavedServer
 		if dir != "" {
@@ -513,4 +514,36 @@ func rawARGB(img image.Image) []byte {
 		}
 	}
 	return out
+}
+
+// ---- Add friend from the title screen's Social tab ----
+var (
+	mfMsg string
+	mfAt  time.Time
+)
+
+func menuFriendMsg() string {
+	mmu.Lock()
+	defer mmu.Unlock()
+	if time.Since(mfAt) > 8*time.Second {
+		return ""
+	}
+	return mfMsg
+}
+
+// MenuAddFriend handles "addfriend:<name>" typed on the title screen.
+func MenuAddFriend(name string) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return
+	}
+	msg := "Friend request sent to " + name
+	if err := AddFriend(name); err != nil {
+		msg = "Couldn't add " + name + ": " + err.Error()
+	}
+	mmu.Lock()
+	mfMsg, mfAt = msg, time.Now()
+	bumpUILocked()
+	mmu.Unlock()
+	go func() { time.Sleep(9 * time.Second); mmu.Lock(); bumpUILocked(); mmu.Unlock() }()
 }

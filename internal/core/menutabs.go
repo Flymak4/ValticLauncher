@@ -191,12 +191,27 @@ func (c *mcanvas) pageSocial(d MenuData, x, y, w, h float64) {
 	}
 	c.pageTitle(x, y, "Friends", fmt.Sprintf("%d online · %d friends", online, len(d.Friends)))
 	c.button(x+w-18-110, y+16, 110, 28, "Open chat", "chat:", true)
+	if d.SignedIn {
+		// Add friend: the game draws what you type in this box; Enter sends it
+		bw := 220.0
+		bx := x + w - 18 - 110 - 10 - bw
+		c.box(bx, y+16, bw, 28, 8, color.NRGBA{255, 255, 255, 18})
+		c.inX, c.inY, c.inW, c.inH = bx+10, y+16, bw-20, 28
+		c.inAct, c.inHint = "addfriend:", "+ Add friend (Minecraft name)"
+		if d.FriendMsg != "" {
+			col := hexc(0x7fe0a0, 1)
+			if strings.HasPrefix(d.FriendMsg, "Couldn't") {
+				col = hexc(0xff8a8a, 1)
+			}
+			c.text(bx, y+48, clip(c, d.FriendMsg, "inter-400", 10, bw+120), "inter-400", 10, col, 12, 0)
+		}
+	}
 	if !d.SignedIn {
 		c.text(x+18, y+80, "Sign in to friends in the launcher to see them here.", "inter-400", 12, hexc(0xb7bdd0, 1), 18, 0)
 		return
 	}
 	if len(d.Friends) == 0 {
-		c.text(x+18, y+80, "No friends yet. Press Ctrl+Shift+F to add some.", "inter-400", 12, hexc(0xb7bdd0, 1), 18, 0)
+		c.text(x+18, y+80, "No friends yet. Type a Minecraft name in the box above to add one.", "inter-400", 12, hexc(0xb7bdd0, 1), 18, 0)
 		return
 	}
 	rh := 50.0

@@ -11,7 +11,11 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
 
 /**
  * Valtic wavy capes: instead of one stiff slab, the cape is drawn as thin strips that ripple
@@ -20,6 +24,20 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(CapeLayer.class)
 public abstract class WavyCapeMixin {
     private static final int SEG = 16;
+    /** How fast the player being drawn is moving (0 = standing, ~1 = sprinting). */
+    private static float speed, fall;
+
+    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/player/AbstractClientPlayer;FFFFFF)V", at = @At("HEAD"), require = 0)
+    private void valtic$speed(PoseStack ps, MultiBufferSource buf, int light, AbstractClientPlayer p, float limbSwing, float limbSwingAmount, float pt, float age, float yaw, float pitch, CallbackInfo ci) {
+        try {
+            double vx = p.getX() - p.xo, vz = p.getZ() - p.zo, vy = p.getY() - p.yo;
+            speed = (float) Math.min(1.0, Math.sqrt(vx * vx + vz * vz) / 0.28 + limbSwingAmount * 0.3);
+            fall = (float) Math.max(-1, Math.min(1, -vy / 0.5));
+        } catch (Throwable t) {
+            speed = 0;
+            fall = 0;
+        }
+    }
 
     @SuppressWarnings({"rawtypes"})
     @Redirect(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/PlayerModel;renderCloak(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;II)V"), require = 0)
@@ -36,7 +54,9 @@ public abstract class WavyCapeMixin {
         PoseStack.Pose pose = ps.last();
         Matrix4f m = pose.pose();
         Matrix3f n = pose.normal();
-        double t = (System.nanoTime() / 1e9) * 5.5;
+        float sp = speed, fl = fall;
+        // faster, bigger ripples the quicker you move; the cloth also curls back in the wind
+        double t = (System.nanoTime() / 1e9) * (5.0 + sp * 9.0);
         float s = 1f / 16f;
         // spine of the cape: start at the shoulders, each strip bends a little more and ripples
         float[] py = new float[SEG + 1], pz = new float[SEG + 1], ang = new float[SEG];
@@ -44,7 +64,8 @@ public abstract class WavyCapeMixin {
         float len = 16f / SEG;
         for (int i = 0; i < SEG; i++) {
             float k = (i + 0.5f) / SEG;
-            ang[i] = (float) (k * 0.10 + Math.sin(t - i * 0.55) * 0.13 * k);
+            double amp = 0.10 + sp * 0.32 + Math.abs(fl) * 0.15;
+            ang[i] = (float) (k * (0.10 + sp * 0.55 + fl * 0.35) + Math.sin(t - i * (0.45 + sp * 0.2)) * amp * k);
             py[i + 1] = py[i] + (float) Math.cos(ang[i]) * len;
             pz[i + 1] = pz[i] + (float) Math.sin(ang[i]) * len;
         }
@@ -53,8 +74,8 @@ public abstract class WavyCapeMixin {
             float v0 = (1f + 16f * i / SEG) / 32f, v1 = (1f + 16f * (i + 1) / SEG) / 32f;
             float c = (float) Math.cos(ang[i]), sn = (float) Math.sin(ang[i]);
             // north face (outside, z-1) and south face (inside, z 0)
-            quad(m, n, vc, light, overlay, s, -5, y0, z0 - 1, 5, y1, z1 - 1, 11f / 64, 1f / 64, v0, v1, 0, sn, -c);
-            quad(m, n, vc, light, overlay, s, 5, y0, z0, -5, y1, z1, 12f / 64, 22f / 64, v0, v1, 0, -sn, c);
+            quad(m, n, vc, light, overlay, s, -5, y0, z0 - 1, 5, y1, z1 - 1, 1f / 64, 11f / 64, v0, v1, 0, sn, -c);
+            quad(m, n, vc, light, overlay, s, 5, y0, z0, -5, y1, z1, 22f / 64, 12f / 64, v0, v1, 0, -sn, c);
             // edges
             side(m, n, vc, light, overlay, s, -5, y0, z0, y1, z1, 0f, 1f / 64, v0, v1, -1);
             side(m, n, vc, light, overlay, s, 5, y0, z0, y1, z1, 11f / 64, 12f / 64, v0, v1, 1);

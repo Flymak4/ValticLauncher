@@ -1,5 +1,7 @@
 // News tab, screenshot gallery and the live "playing now" count.
 (() => {
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const go = () => window.go.main.App, toast = m => window.VL && window.VL.toast(m);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const VLOGO = '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7.2" fill="#3a5bff"/><path d="M7.8 8.2h4.8L16 19.1l3.4-10.9h4.8l-6 16.6h-4.4z" fill="#fff"/></svg>';
   const when = d => {
