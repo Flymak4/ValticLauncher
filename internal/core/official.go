@@ -1,9 +1,11 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	iofs "io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -89,10 +91,43 @@ func SyncOfficialMods(ctx context.Context, emit Emit) error {
 	if err != nil {
 		return err
 	}
-	names := make([]string, 0, len(officialMods))
+	names := make([]string, 0, len(officialMods)+1)
 	for _, m := range officialMods {
 		names = append(names, m.File)
 	}
+	if f := syncVoxy(dir); f != "" {
+		names = append(names, f)
+	}
 	b, _ := json.Marshal(names)
 	return os.WriteFile(idxPath, b, 0o644)
+}
+
+// Voxy (far view, LOD) is built from source by CI and shipped inside the launcher (it has no
+// download). It's being tried out first: it goes into the pack when voxyForEveryone is true, or on a
+// PC that has a ".voxy-test" file in the Valtic SMP folder.
+const voxyForEveryone = false
+
+const voxyFile = "voxy-neoforge-1.21.1.jar"
+
+func syncVoxy(dir string) string {
+	on := voxyForEveryone
+	if _, err := os.Stat(filepath.Join(InstanceDir(OfficialID), ".voxy-test")); err == nil {
+		on = true
+	}
+	dst := filepath.Join(dir, voxyFile)
+	if !on {
+		_ = os.Remove(dst)
+		return ""
+	}
+	data, err := iofs.ReadFile(modJars, "modjars/extra-voxy-neoforge-1.21.1.jar")
+	if err != nil || len(data) < 1000 {
+		return ""
+	}
+	if old, err := os.ReadFile(dst); err == nil && bytes.Equal(old, data) {
+		return voxyFile
+	}
+	if os.WriteFile(dst, data, 0o644) != nil {
+		return ""
+	}
+	return voxyFile
 }
