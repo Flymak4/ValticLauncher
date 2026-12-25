@@ -152,9 +152,9 @@ func menuData() MenuData {
 	def := DefaultServer // Valtic is always the server the Play button joins
 	d.Server = &def
 	d.Tab, d.Page = mTab, mPage
-	d.FriendMsg = menuFriendMsg()
 	tab, dir, uuid := mTab, mGameDir, mUUID
 	mmu.Unlock()
+	d.FriendMsg = menuFriendMsg() // takes mmu itself, so only after it's released
 	switch tab {
 	case "wardrobe":
 		d.Skins = wardrobeCards()
