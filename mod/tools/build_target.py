@@ -188,42 +188,6 @@ side="CLIENT"
     os.makedirs(os.path.join(ROOT, "out"), exist_ok=True)
     shutil.copy(os.path.join(libs, jar), os.path.join(ROOT, "out", name + ".jar"))
     print("built", name)
-    if loader == "neoforge" and target == "1.21.1" and os.environ.get("GITHUB_ACTIONS"):
-        build_voxy()
-
-
-# Voxy (LOD far view) for the Valtic SMP pack: the community NeoForge 1.21.1 port, built from source
-# and shipped inside the launcher (it has no downloadable release).
-VOXY_REPO = "https://github.com/j-shelfwood/voxy-neoforge"
-VOXY_COMMIT = "89636aa8261f46c6e31c14f2d9a55a9e40b93f59"
-
-
-def build_voxy():
-    try:
-        d = os.path.join(ROOT, "build", "voxy-neoforge")
-        if not os.path.isdir(os.path.join(d, ".git")):
-            shutil.rmtree(d, ignore_errors=True)
-            subprocess.run(["git", "clone", "-q", VOXY_REPO, d], check=True, timeout=300)
-        subprocess.run(["git", "-C", d, "checkout", "-q", VOXY_COMMIT], check=True, timeout=120)
-        env = dict(os.environ)
-        if env.get("JAVA_HOME_21_X64"):
-            env["JAVA_HOME"] = env["JAVA_HOME_21_X64"]
-        gw = os.path.join(d, "gradlew")
-        os.chmod(gw, 0o755)
-        r = subprocess.run([gw, "build", "-x", "test", "--no-daemon", "--console=plain"], cwd=d, env=env, timeout=1800)
-        if r.returncode != 0:
-            print("voxy build failed (the menu mod is still fine)")
-            return
-        libs = os.path.join(d, "build", "libs")
-        jars = [f for f in os.listdir(libs) if f.endswith(".jar") and not any(x in f for x in ("-sources", "-dev", "-slim", "-javadoc"))]
-        jars.sort(key=lambda f: os.path.getsize(os.path.join(libs, f)), reverse=True)
-        if not jars:
-            print("voxy build made no jar")
-            return
-        shutil.copy(os.path.join(libs, jars[0]), os.path.join(ROOT, "out", "extra-voxy-neoforge-1.21.1.jar"))
-        print("built voxy", jars[0], os.path.getsize(os.path.join(libs, jars[0])))
-    except Exception as e:
-        print("voxy build skipped:", e)
 
 
 if __name__ == "__main__":

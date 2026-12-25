@@ -1,11 +1,9 @@
 package core
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	iofs "io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -23,13 +21,15 @@ var officialMods = []packMod{
 	{"faunaengine-1.3+1.21.1-neoforge.jar", "https://cdn.modrinth.com/data/94WRYNtT/versions/jSD5oqK8/faunaengine-1.3%2B1.21.1-neoforge.jar", "6895a5e4324930dd9538cff249fde2e434f67e58"},
 	{"ferritecore-7.0.3-neoforge.jar", "https://cdn.modrinth.com/data/uXXizFIs/versions/x7kQWVju/ferritecore-7.0.3-neoforge.jar", "9563692efb708b6b568df27a01ec52f6311928ef"},
 	{"forgified-fabric-api-0.116.15+2.3.6+1.21.1.jar", "https://cdn.modrinth.com/data/Aqlf1Shp/versions/C4eskNuR/forgified-fabric-api-0.116.15%2B2.3.6%2B1.21.1.jar", "1fe1ca9f440cd30c86186e42505694b70ececc11"},
-	{"iris-neoforge-1.8.12+mc1.21.1.jar", "https://cdn.modrinth.com/data/YL57xq9U/versions/t3ruzodq/iris-neoforge-1.8.12%2Bmc1.21.1.jar", "a3e6355915c7d3b2bc392724795113e51d289378"}, // pairs with Sodium 0.6.13 (Voxy needs it)
+	{"iris-neoforge-1.8.14-beta.1+mc1.21.1.jar", "https://cdn.modrinth.com/data/YL57xq9U/versions/KduFYu4t/iris-neoforge-1.8.14-beta.1%2Bmc1.21.1.jar", "1bd129cf7bce65d6b1c0543045f0620c98a0f885"},
 	{"lithium-neoforge-0.15.4+mc1.21.1.jar", "https://cdn.modrinth.com/data/gvQqBUqZ/versions/DDUrRVCA/lithium-neoforge-0.15.4%2Bmc1.21.1.jar", "97212e45c963730bbfc7c44780df99317814c21b"},
 	{"modernfix-neoforge-5.28.0+mc1.21.1.jar", "https://cdn.modrinth.com/data/nmDcB62a/versions/bxqTIGhS/modernfix-neoforge-5.28.0%2Bmc1.21.1.jar", "394ceee6751bb4139972337828d6b2fb61272a85"},
 	{"resourcefulconfig-neoforge-1.21-3.0.11.jar", "https://cdn.modrinth.com/data/M1953qlQ/versions/lSbyRD6v/resourcefulconfig-neoforge-1.21-3.0.11.jar", "6bf2b6ea9c071c00a2abcdc552667fb6f7d21031"},
 	{"smallships-neoforge-1.21.1-2.0.2.jar", "https://cdn.modrinth.com/data/rGWEHQrP/versions/2iLK0Wz6/smallships-neoforge-1.21.1-2.0.2.jar", "4d5235f78d94a0feddb58d27546350ca3c999f1e"},
 	{"smallships_viking_addon-1.0.1-neoforge-1.21.1.jar", "https://cdn.modrinth.com/data/mhNU1iPX/versions/iymXVKli/smallships_viking_addon-1.0.1-neoforge-1.21.1.jar", "33a1751c1ec73ec1d7ccc19b33c6b2d8e574f126"},
-	{"sodium-neoforge-0.6.13+mc1.21.1.jar", "https://cdn.modrinth.com/data/AANobbMI/versions/Pb3OXVqC/sodium-neoforge-0.6.13%2Bmc1.21.1.jar", "38af70fa4dc4b2aaac636e92fdba3bedd5a025e1"}, // the Voxy NeoForge port is built for 0.6.13
+	{"sodium-neoforge-0.8.13+mc1.21.1.jar", "https://cdn.modrinth.com/data/AANobbMI/versions/uMOpc5uV/sodium-neoforge-0.8.13%2Bmc1.21.1.jar", "1757289be21ed18db5b0d90703fa3db1b2de5693"},
+	// Voxy 0.6.0 (NeoForge, with the import fix): not on Modrinth, so it lives on the repo's pack-files branch
+	{"voxy-0.6.0-import-fix.jar", "https://raw.githubusercontent.com/Flymak4/ValticLauncher/pack-files/voxy-0.6.0-import-fix.jar", "26b57d3e68c37c88cea6b5abed5e9a3f946171bf"},
 }
 
 // EnsureOfficial makes sure the Valtic SMP instance exists and has its fixed name, version and look.
@@ -91,43 +91,11 @@ func SyncOfficialMods(ctx context.Context, emit Emit) error {
 	if err != nil {
 		return err
 	}
-	names := make([]string, 0, len(officialMods)+1)
+	names := make([]string, 0, len(officialMods))
 	for _, m := range officialMods {
 		names = append(names, m.File)
-	}
-	if f := syncVoxy(dir); f != "" {
-		names = append(names, f)
 	}
 	b, _ := json.Marshal(names)
 	return os.WriteFile(idxPath, b, 0o644)
 }
 
-// Voxy (far view, LOD) is built from source by CI and shipped inside the launcher (it has no
-// download). It's being tried out first: it goes into the pack when voxyForEveryone is true, or on a
-// PC that has a ".voxy-test" file in the Valtic SMP folder.
-const voxyForEveryone = true
-
-const voxyFile = "voxy-neoforge-1.21.1.jar"
-
-func syncVoxy(dir string) string {
-	on := voxyForEveryone
-	if _, err := os.Stat(filepath.Join(InstanceDir(OfficialID), ".voxy-test")); err == nil {
-		on = true
-	}
-	dst := filepath.Join(dir, voxyFile)
-	if !on {
-		_ = os.Remove(dst)
-		return ""
-	}
-	data, err := iofs.ReadFile(modJars, "modjars/extra-voxy-neoforge-1.21.1.jar")
-	if err != nil || len(data) < 1000 {
-		return ""
-	}
-	if old, err := os.ReadFile(dst); err == nil && bytes.Equal(old, data) {
-		return voxyFile
-	}
-	if os.WriteFile(dst, data, 0o644) != nil {
-		return ""
-	}
-	return voxyFile
-}
