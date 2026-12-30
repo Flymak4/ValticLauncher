@@ -110,6 +110,8 @@ func DeleteInstance(id string) error {
 	for _, in := range list {
 		if in.ID != id {
 			out = append(out, in)
+		} else {
+			removeInstanceBgFile(in.Banner)
 		}
 	}
 	return writeInstances(out)

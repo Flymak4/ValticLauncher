@@ -132,10 +132,11 @@ func LaunchIn(ctx context.Context, id, dir string, acc *Session, st Settings, em
 		}
 		cmd.Env = append(cmd.Env, "VALTIC_BOOST=1")
 	}
-	SyncOptionsIn(dir)
+	forge := isForgeID(id)
+	SyncOptionsIn(dir, launchMC(id), forge)
 	SyncServersIn(dir)
 	BoostSettings(dir)
-	defer SyncOptionsOut(dir)
+	defer SyncOptionsOut(dir, forge)
 	defer SyncServersOut(dir)
 	defer PvLeave() // leave proximity voice the moment the game closes
 	hideWindow(cmd)

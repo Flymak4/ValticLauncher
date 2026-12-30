@@ -189,10 +189,13 @@ h1{font:700 clamp(48px,7vw,78px)/1 Poppins,sans-serif;letter-spacing:-.02em;text
 .s3-face{position:absolute;left:0;top:0;image-rendering:pixelated;backface-visibility:hidden}
 
 /* ---------- popover / modals ---------- */
-.pop{position:fixed;z-index:15;width:280px;padding:16px;border-radius:12px;background:#171b28;border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.5);display:none;flex-direction:column;gap:14px}
+.pop{position:fixed;z-index:15;width:280px;padding:16px;border-radius:12px;background:#171b28;border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.5);display:none;flex-direction:column;gap:14px;max-height:calc(100vh - 100px);overflow-y:auto}
 .pop.on{display:flex}
 .pop label{display:flex;flex-direction:column;gap:7px;font-weight:500;font-size:13px;color:var(--dim)}
-.pop label[hidden]{display:none}
+.popfield{display:flex;flex-direction:column;gap:7px;font-weight:500;font-size:13px;color:var(--dim)}
+.popfield .btn{color:var(--ink)}
+.pop label[hidden],.popfield[hidden]{display:none}
+.nibg{height:110px;border-radius:12px;background:var(--panel2) center/cover no-repeat}
 .pop label b{color:var(--ink);font-weight:500}
 select{background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);outline:0}
 select option{background:#171b28}
@@ -202,6 +205,7 @@ input[type=range]{accent-color:var(--blue)}
 .seg button{padding:5px 12px;border-radius:7px;color:var(--dim);font-weight:500}
 .seg button.on{background:var(--blue);color:#fff}
 .btn{height:36px;padding:0 16px;border-radius:9px;background:rgba(255,255,255,.1);font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.btn[hidden]{display:none}
 .btn:hover{background:rgba(255,255,255,.16)}
 .btn.blue{background:var(--blue);color:#fff}.btn.blue:hover{background:var(--blue2)}
 .btn.danger{color:#ff9aa5}

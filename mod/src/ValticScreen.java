@@ -466,8 +466,8 @@ public class ValticScreen extends Screen {
         if (f.iw <= 0) return;
         Minecraft mc = Minecraft.getInstance();
         int x = (int) Math.round(f.ix / s), w = (int) Math.round(f.iw / s);
-        int y = (int) Math.round((f.iy + f.ih / 2.0) / s) - 4;
-        int bx0 = x - 9, by0 = (int) Math.round(f.iy / s), bx1 = x + w + 9, by1 = (int) Math.round((f.iy + f.ih) / s);
+        int pad = Math.max(1, (int) Math.round(height * 10 / 720.0));   // the launcher's own box padding, in GUI units
+        int bx0 = x - pad, by0 = (int) Math.round(f.iy / s), bx1 = x + w + pad, by1 = (int) Math.round((f.iy + f.ih) / s);
         if (typing) { // bright outline so it's obvious the box is active
             int c = 0xFF4F8CFF;
             g.fill(bx0, by0, bx1, by0 + 1, c);
@@ -481,18 +481,42 @@ public class ValticScreen extends Screen {
         if (t.isEmpty() && !typing) {
             t = f.inputHint != null && !f.inputHint.isEmpty() ? f.inputHint : "Click here to type a message";
             col = 0xFF6F7792;
-        } else {
+        }
+        // The box is sized to the window, not to the GUI scale, so the text is too: whole screen
+        // pixels per font pixel (sharp), smaller if the hint wouldn't fit.
+        int px = Math.max(1, (int) Math.round(f.ih * 0.34 / 8));
+        while (px > 1 && f.inputHint != null && mc.font.width(f.inputHint) * px > f.iw) px--;
+        float k = (float) (px / s);
+        w = f.iw / px;                       // room for text, in font pixels
+        float tx = (float) (f.ix / s), ty = (float) ((f.iy + f.ih / 2.0 - 4 * px) / s);
+//#if MC>=12106
+        g.pose().pushMatrix();
+        g.pose().translate(tx, ty);
+        g.pose().scale(k, k);
+//#else
+        g.pose().pushPose();
+        g.pose().translate(tx, ty, 0);
+        g.pose().scale(k, k, 1);
+//#endif
+        if (!draft.toString().isEmpty() || typing) {
             if (selAll[0] && !t.isEmpty()) {
                 String vis = t;
                 while (vis.length() > 1 && mc.font.width(vis) > w) vis = vis.substring(1);
-                g.fill(x - 1, y - 1, x + mc.font.width(vis) + 1, y + 9, 0xAA3B66F5);
+                g.fill(-1, -1, mc.font.width(vis) + 1, 9, 0xAA3B66F5);
             } else if ((System.currentTimeMillis() / 500) % 2 == 0) t += "_";
             while (t.length() > 1 && mc.font.width(t) > w) t = t.substring(1);
+        } else {
+            while (t.length() > 1 && mc.font.width(t) > w) t = t.substring(0, t.length() - 1);
         }
 //#if MC>=260100
-        g.text(mc.font, t, x, y, col);
+        g.text(mc.font, t, 0, 0, col);
 //#else
-        g.drawString(mc.font, t, x, y, col);
+        g.drawString(mc.font, t, 0, 0, col);
+//#endif
+//#if MC>=12106
+        g.pose().popMatrix();
+//#else
+        g.pose().popPose();
 //#endif
     }
 
