@@ -8,6 +8,8 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
+
+	"valtic/internal/core"
 )
 
 //go:embed all:frontend
@@ -24,7 +26,7 @@ func main() {
 		MinHeight:        640,
 		Frameless:        true,
 		BackgroundColour: &options.RGBA{R: 19, G: 20, B: 24, A: 255},
-		AssetServer:      &assetserver.Options{Assets: ui},
+		AssetServer:      &assetserver.Options{Assets: ui, Handler: core.InstanceBgHandler()},
 		OnStartup:        app.startup,
 		Bind:             []interface{}{app},
 		Windows:          &windows.Options{WebviewIsTransparent: false, DisableWindowIcon: false, WebviewGpuIsDisabled: true},

@@ -418,6 +418,11 @@ func (a *App) CreateInstance(name, mc, loader, icon, color string) (*core.Instan
 }
 func (a *App) UpdateInstance(in core.Instance) error { return core.UpdateInstance(in) }
 func (a *App) DeleteInstance(id string) error        { return core.DeleteInstance(id) }
+
+// SetInstanceBackground changes a custom instance's picture on Home ("" resets it).
+func (a *App) SetInstanceBackground(id, dataURL string) error {
+	return core.SetInstanceBackground(id, dataURL)
+}
 func (a *App) InstalledMods(id string) []string      { return core.InstalledMods(id) }
 func (a *App) OpenDataFolder() { _ = exec.Command("explorer", core.DataDir()).Start() }
 

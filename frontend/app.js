@@ -85,6 +85,22 @@ function readPicture(file) {
     img.src = url;
   });
 }
+// Shrink a background picture to at most 1920 px, as a JPEG data URL.
+function readBackground(file) {
+  return new Promise((ok, fail) => {
+    if (!file || !/^image\//.test(file.type)) return fail(new Error('Pick an image file (PNG, JPG, GIF or WebP).'));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1920 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const x = c.getContext('2d'); x.fillStyle = '#111522'; x.fillRect(0, 0, c.width, c.height);
+      x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', .9));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error('That image could not be opened.')); };
+    img.src = url;
+  });
+}
 
 function setBg(url) {
   const ls = $$('#bg .layer');
@@ -138,7 +154,7 @@ function refreshHero() {
     $('#heroSub').textContent = `Minecraft ${t.inst.mc}`;
     $('#chips').innerHTML = `<span class="chip blue">${LOADERS[t.inst.loader]}</span><span class="chip">${t.inst.official ? 'Official modpack' : 'Instance'}</span>`;
   }
-  if (t.kind === 'instance' && t.inst.banner) setBg([t.inst.banner]); else setBg([localArt(v, 'wide'), keyArt(v), noteArt(v)]);
+  setBg([t.kind === 'instance' && t.inst.banner, localArt(v, 'wide'), keyArt(v), noteArt(v)]);
   if (!st.busy) $('#playLabel').textContent = 'Launch';
 }
 
@@ -155,7 +171,7 @@ function versionCard(g, sub, kind) {
 function instanceCard(in_) {
   const c = document.createElement('button'); c.className = 'card'; c.dataset.k = 'i:' + in_.id;
   c.innerHTML = `${iconTile(in_, 'ico')}<small>${esc(LOADERS[in_.loader])} · ${esc(in_.mc)}</small><b>${esc(in_.name)}</b>`;
-  setArt(c, in_.banner ? [in_.banner] : artList(in_.mc));
+  setArt(c, [in_.banner, ...artList(in_.mc)].filter(Boolean));
   c.onclick = () => selectInstance(in_);
   c.ondblclick = () => { selectInstance(in_); $('#play').click(); };
   return c;
@@ -203,6 +219,8 @@ $('#opts').onclick = e => {
   const t = st.target; if (!t) return;
   const isV = t.kind === 'version';
   $('#popVersion').hidden = !isV; $('#popLoader').hidden = !isV; $('#mDelete').hidden = isV || !!(st.target.inst && st.target.inst.official);
+  $('#popBg').hidden = $('#mDelete').hidden;
+  if (!isV) { $('#iBgClear').hidden = !t.inst.banner; $('#iBg').textContent = t.inst.banner ? 'Change picture' : 'Choose picture'; }
   if (isV) { $('#patch').innerHTML = t.group.list.map(v => `<option value="${esc(v.id)}">${esc(v.id)}</option>`).join(''); $('#patch').value = t.version; }
   $('#mb').value = st.settings.memoryMB || 4096; $('#mbv').textContent = ($('#mb').value / 1024).toFixed(1) + ' GB';
   $('#buildInfo').textContent = st.build ? 'Launcher build ' + st.build : '';
@@ -212,6 +230,18 @@ $('#opts').onclick = e => {
   pop.classList.add('on'); pop.style.top = Math.max(90, r.top - pop.offsetHeight - 10) + 'px'; $('#opts').classList.add('on');
 };
 pop.onclick = e => e.stopPropagation();
+async function saveInstanceBg(id, data) {
+  await go().SetInstanceBackground(id, data); await loadInstances();
+  const t = st.target, in_ = st.instances.find(x => x.id === id);
+  if (in_ && t && t.kind === 'instance' && t.inst.id === id) selectInstance(in_);
+}
+$('#iBg').onclick = () => $('#iBgFile').click();
+$('#iBgFile').onchange = async e => {
+  const file = e.target.files[0], t = st.target; e.target.value = '';
+  if (!file || !t || t.kind !== 'instance') return;
+  try { await saveInstanceBg(t.inst.id, await readBackground(file)); closePop(); toast('Background changed'); } catch (err) { toast(String(err.message || err)); }
+};
+$('#iBgClear').onclick = async () => { try { await saveInstanceBg(st.target.inst.id, ''); closePop(); toast('Background reset'); } catch (err) { toast(String(err.message || err)); } };
 $('#mBg').onclick = async () => { const r = await go().PickMenuBackground(); if (r === 'cancel') return; if (r) toast(r); else { toast('Menu background set. It shows next time you open Minecraft.'); $('#mBgClear').hidden = false; $('#mBg').textContent = 'Change picture'; } };
 $('#mBgClear').onclick = async () => { await go().ClearMenuBackground(); $('#mBgClear').hidden = true; $('#mBg').textContent = 'Choose picture'; toast('Menu background reset'); };
 document.addEventListener('click', closePop);
@@ -299,7 +329,8 @@ $('#newInst').onclick = () => {
         <label class="field">Minecraft version<select id="niV">${st.releases.map(v => `<option>${esc(v.id)}</option>`).join('')}</select></label>
         <div class="field">Loader<div class="seg" id="niL">${Object.entries(LOADERS).map(([k, n]) => `<button data-l="${k}">${n}</button>`).join('')}</div></div>
         <div class="field">Picture<div class="icons" id="niI"><button class="upl" id="niUp" title="Use your own image"><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg><span>Upload</span></button>${Blocks.names.map(n => `<button data-i="${n}" title="${n}"><img src="${Blocks.cube(n)}" alt=""></button>`).join('')}</div></div>
-        <div class="field">Background<div class="colors" id="niC">${COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}<button class="btn" id="niR">Random</button></div></div>
+        <div class="field">Picture colour<div class="colors" id="niC">${COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}<button class="btn" id="niR">Random</button></div></div>
+        <div class="field">Home background<div class="nibg" id="niBg" hidden></div><div class="colors"><button class="btn" id="niBgPick">Choose picture</button><button class="btn" id="niBgClear" hidden>Reset</button></div><input type="file" id="niBgFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden></div>
       </div>
     </div>
     <div class="row"><button class="btn" id="niCancel">Cancel</button><button class="btn blue" id="niOk">Create instance</button></div>`, 'wide');
@@ -308,6 +339,7 @@ $('#newInst').onclick = () => {
     $$('#niL button').forEach(b => b.classList.toggle('on', b.dataset.l === d.loader));
     $$('#niI button[data-i]').forEach(b => b.classList.toggle('on', b.dataset.i === d.icon));
     $('#niUp').classList.toggle('on', isPhoto(d.icon)); if (isPhoto(d.icon)) $('#niUp').style.backgroundImage = `url("${d.icon}")`;
+    $('#niBg').hidden = $('#niBgClear').hidden = !d.bg; $('#niBg').style.backgroundImage = d.bg ? `url("${d.bg}")` : ''; $('#niBgPick').textContent = d.bg ? 'Change picture' : 'Choose picture';
     $$('#niC .sw').forEach(b => b.classList.toggle('on', b.dataset.c === d.color));
   };
   $('#niV').value = d.mc; sync();
@@ -320,9 +352,12 @@ $('#newInst').onclick = () => {
   $('#niFile').onchange = async e => { try { d.icon = await readPicture(e.target.files[0]); sync(); } catch (err) { toast(err.message); } e.target.value = ''; };
   $$('#niC .sw').forEach(b => b.onclick = () => { d.color = b.dataset.c; sync(); });
   $('#niR').onclick = () => { d.color = '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'); sync(); };
+  $('#niBgPick').onclick = () => $('#niBgFile').click();
+  $('#niBgFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { d.bg = await readBackground(f); if ($('#niBg')) sync(); } catch (err) { toast(err.message); } };
+  $('#niBgClear').onclick = () => { d.bg = ''; sync(); };
   $('#niX').onclick = $('#niCancel').onclick = closeModal;
   $('#niOk').onclick = async () => {
-    try { const in_ = await go().CreateInstance(d.name, d.mc, d.loader, d.icon, d.color); closeModal(); await loadInstances(); selectInstance(st.instances.find(x => x.id === in_.id) || in_); $('#home').scrollTo({ top: 0, behavior: 'smooth' }); toast(`${in_.name} is ready. It installs when you first launch it.`); }
+    try { const in_ = await go().CreateInstance(d.name, d.mc, d.loader, d.icon, d.color); closeModal(); let bgErr = ''; if (d.bg) { try { await go().SetInstanceBackground(in_.id, d.bg); } catch (e) { bgErr = String(e); } } await loadInstances(); selectInstance(st.instances.find(x => x.id === in_.id) || in_); $('#home').scrollTo({ top: 0, behavior: 'smooth' }); toast(bgErr ? `${in_.name} is ready, but its background wasn't saved: ${bgErr}` : `${in_.name} is ready. It installs when you first launch it.`); }
     catch (e) { toast(String(e)); }
   };
   setTimeout(() => $('#niN').focus(), 50);
